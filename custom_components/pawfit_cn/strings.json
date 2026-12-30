@@ -1,6 +1,7 @@
 {
   "title": "Pawfit",
   "config": {
+    "title": "Pawfit Account",
     "step": {
       "user": {
         "title": "Connect Pawfit",
@@ -69,7 +70,7 @@
         "name": "Active Time Today"
       },
       "api_requests_today": {
-        "name": "PawFit API Requests Today"
+        "name": "Pawfit API Requests Today"
       }
     },
     "binary_sensor": {
@@ -86,7 +87,7 @@
         "name": "Alarm Mode"
       },
       "locating": {
-        "name": "PawFit Locating"
+        "name": "Pawfit Locating"
       }
     },
     "button": {
@@ -100,7 +101,7 @@
         "name": "Alarm Mode"
       },
       "locate": {
-        "name": "PawFit Locate"
+        "name": "Pawfit Locate"
       }
     }
   }

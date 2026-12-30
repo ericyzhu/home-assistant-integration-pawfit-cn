@@ -121,5 +121,5 @@ def test_entity_names_are_translated_in_every_language_file():
     assert chinese["entity"]["button"]["alarm_mode"]["name"] == "响铃"
     assert (
         chinese["entity"]["sensor"]["api_requests_today"]["name"]
-        == "PawFit API 今日请求次数"
+        == "Pawfit API 今日请求次数"
     )

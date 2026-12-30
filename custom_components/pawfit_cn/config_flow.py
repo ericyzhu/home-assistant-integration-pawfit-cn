@@ -5,6 +5,7 @@ import logging
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
@@ -94,8 +95,15 @@ class PawfitConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     ):
                         return self.async_abort(reason="already_configured")
                     self._handoff_client(user_input, account_id)
+                    translations = await async_get_translations(
+                        self.hass, self.hass.config.language, "config", {DOMAIN}
+                    )
+                    title = (
+                        translations.get(f"component.{DOMAIN}.config.title")
+                        or "Pawfit Account"
+                    )
                     return self.async_create_entry(
-                        title="Pawfit Account",
+                        title=title,
                         data={**user_input, "userId": account_id},
                     )
         default_user = (

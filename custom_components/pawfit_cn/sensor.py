@@ -159,7 +159,7 @@ class PawfitTimerSensor(SensorEntity):
             "identifiers": {(DOMAIN, str(self._tracker_id))},
             "name": tracker["name"],
             "model": tracker.get("model", "Unknown"),
-            "manufacturer": "PawFit",
+            "manufacturer": "Pawfit",
             "translation_key": "pawfit_tracker",
         }
 

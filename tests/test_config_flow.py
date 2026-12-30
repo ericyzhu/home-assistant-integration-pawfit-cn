@@ -230,3 +230,17 @@ async def test_validated_login_is_reused_through_real_setup(
     assert absent
     assert absent[-1].split("client=")[1] != reused[0].split("client=")[1]
     assert entry.state == ConfigEntryState.LOADED
+
+
+async def test_entry_title_is_localized(hass, pawfit):
+    hass.config.language = "zh-Hans"
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    with patch("custom_components.pawfit_cn.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"username": "a", "password": "b"}
+        )
+        await hass.async_block_till_done()
+    assert result["type"] == "create_entry"
+    assert result["result"].title == "Pawfit 账号"
