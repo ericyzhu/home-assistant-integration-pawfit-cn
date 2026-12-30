@@ -17,18 +17,19 @@ class PawfitChargingSensor(BinarySensorEntity):
     """Binary sensor for charging status."""
 
     _attr_should_poll = False
+    _attr_has_entity_name = True
+    _attr_translation_key = "charging"
 
     def __init__(self, tracker, coordinator):
         self._tracker = tracker
         self._coordinator = coordinator
         self._tracker_id = tracker["tracker_id"]
-        self._attr_name = f"{tracker['name']}'s PawFit Tracker Charging"
         self._attr_unique_id = f"{tracker['petId']}_charging"
         self._attr_device_class = BinarySensorDeviceClass.BATTERY_CHARGING
         self._attr_icon = "mdi:battery-charging"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, str(self._tracker_id))},
-            "name": f"{tracker['name']}'s PawFit Tracker",
+            "name": tracker["name"],
             "model": tracker.get("model", "Unknown"),
         }
 
@@ -65,16 +66,17 @@ class PawfitModeActive(BinarySensorEntity):
     mode = "find"
     mode_icon = "mdi:map-search"
     _attr_should_poll = False
+    _attr_has_entity_name = True
 
     def __init__(self, tracker, coordinator):
         self._coordinator = coordinator
         self._tracker_id = tracker["tracker_id"]
-        self._attr_name = f"{tracker['name']}'s PawFit Tracker {self.mode.title()} Mode"
+        self._attr_translation_key = f"{self.mode}_mode"
         self._attr_unique_id = f"{tracker['petId']}_{self.mode}_mode_active"
         self._attr_icon = self.mode_icon
         self._attr_device_info = {
             "identifiers": {(DOMAIN, str(self._tracker_id))},
-            "name": f"{tracker['name']}'s PawFit Tracker",
+            "name": tracker["name"],
             "model": tracker.get("model", "Unknown"),
         }
 
@@ -116,11 +118,12 @@ class PawfitLocatingSensor(BinarySensorEntity):
     """On while a Locate is waiting for fresh positions (fork change)."""
 
     _attr_should_poll = False
+    _attr_has_entity_name = True
+    _attr_translation_key = "locating"
     _attr_device_class = BinarySensorDeviceClass.RUNNING
 
     def __init__(self, coordinator, entry_id):
         self._coordinator = coordinator
-        self._attr_name = "PawFit Locating"
         self._attr_unique_id = f"{entry_id}_locating"
 
     @property

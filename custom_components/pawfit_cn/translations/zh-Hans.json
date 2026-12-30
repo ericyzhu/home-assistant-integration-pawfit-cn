@@ -30,5 +30,78 @@
       "single_instance_allowed": "只能配置一个 Pawfit 账号。",
       "reauth_successful": "Pawfit 凭据已更新。"
     }
+  },
+  "entity": {
+    "device_tracker": {
+      "tracker": {
+        "name": "定位"
+      }
+    },
+    "sensor": {
+      "battery": {
+        "name": "电池电量"
+      },
+      "accuracy": {
+        "name": "定位精度"
+      },
+      "signal": {
+        "name": "信号强度"
+      },
+      "last_update": {
+        "name": "最后上报时间"
+      },
+      "find_timer": {
+        "name": "紧跟倒计时"
+      },
+      "light_timer": {
+        "name": "灯倒计时"
+      },
+      "alarm_timer": {
+        "name": "响铃倒计时"
+      },
+      "steps_today": {
+        "name": "今日步数"
+      },
+      "calories_today": {
+        "name": "今日消耗"
+      },
+      "active_time_today": {
+        "name": "今日活动时长"
+      },
+      "api_requests_today": {
+        "name": "Pawfit API 今日请求计数"
+      }
+    },
+    "binary_sensor": {
+      "charging": {
+        "name": "充电状态"
+      },
+      "find_mode": {
+        "name": "紧跟"
+      },
+      "light_mode": {
+        "name": "灯"
+      },
+      "alarm_mode": {
+        "name": "响铃"
+      },
+      "locating": {
+        "name": "Pawfit 定位中"
+      }
+    },
+    "button": {
+      "find_mode": {
+        "name": "紧跟"
+      },
+      "light_mode": {
+        "name": "灯"
+      },
+      "alarm_mode": {
+        "name": "响铃"
+      },
+      "locate": {
+        "name": "Pawfit 定位"
+      }
+    }
   }
 }

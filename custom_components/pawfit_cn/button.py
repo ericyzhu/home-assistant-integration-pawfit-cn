@@ -8,16 +8,17 @@ from .const import DOMAIN
 class PawfitModeButton(ButtonEntity):
     mode = "find"
     mode_icon = "mdi:crosshairs-gps"
+    _attr_has_entity_name = True
 
     def __init__(self, tracker, coordinator):
         self._coordinator = coordinator
         self._tracker_id = tracker["tracker_id"]
-        self._attr_name = f"{tracker['name']}'s PawFit Tracker {self.mode.title()} Mode"
+        self._attr_translation_key = f"{self.mode}_mode"
         self._attr_unique_id = f"{tracker['petId']}_{self.mode}_mode_button"
         self._attr_icon = self.mode_icon
         self._attr_device_info = {
             "identifiers": {(DOMAIN, str(self._tracker_id))},
-            "name": f"{tracker['name']}'s PawFit Tracker",
+            "name": tracker["name"],
             "model": tracker.get("model", "Unknown"),
         }
 
@@ -55,10 +56,11 @@ class PawfitAlarmModeButton(PawfitModeButton):
 
 class PawfitLocateButton(ButtonEntity):
     _attr_icon = "mdi:crosshairs-gps"
+    _attr_has_entity_name = True
+    _attr_translation_key = "locate"
 
     def __init__(self, coordinator, entry_id):
         self._coordinator = coordinator
-        self._attr_name = "PawFit Locate"
         self._attr_unique_id = f"{entry_id}_locate"
 
     @property

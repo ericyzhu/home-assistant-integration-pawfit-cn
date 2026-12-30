@@ -30,5 +30,78 @@
       "single_instance_allowed": "Only one Pawfit account can be configured.",
       "reauth_successful": "Pawfit credentials updated."
     }
+  },
+  "entity": {
+    "device_tracker": {
+      "tracker": {
+        "name": "Tracker"
+      }
+    },
+    "sensor": {
+      "battery": {
+        "name": "Battery Level"
+      },
+      "accuracy": {
+        "name": "Location Accuracy"
+      },
+      "signal": {
+        "name": "Signal Strength"
+      },
+      "last_update": {
+        "name": "Last Time Seen"
+      },
+      "find_timer": {
+        "name": "Find Mode Timer"
+      },
+      "light_timer": {
+        "name": "Light Mode Timer"
+      },
+      "alarm_timer": {
+        "name": "Alarm Mode Timer"
+      },
+      "steps_today": {
+        "name": "Steps Today"
+      },
+      "calories_today": {
+        "name": "Calories Today"
+      },
+      "active_time_today": {
+        "name": "Active Time Today"
+      },
+      "api_requests_today": {
+        "name": "Pawfit API Requests Today"
+      }
+    },
+    "binary_sensor": {
+      "charging": {
+        "name": "Charging"
+      },
+      "find_mode": {
+        "name": "Find Mode"
+      },
+      "light_mode": {
+        "name": "Light Mode"
+      },
+      "alarm_mode": {
+        "name": "Alarm Mode"
+      },
+      "locating": {
+        "name": "Pawfit Locating"
+      }
+    },
+    "button": {
+      "find_mode": {
+        "name": "Find Mode"
+      },
+      "light_mode": {
+        "name": "Light Mode"
+      },
+      "alarm_mode": {
+        "name": "Alarm Mode"
+      },
+      "locate": {
+        "name": "Pawfit Locate"
+      }
+    }
   }
 }

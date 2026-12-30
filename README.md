@@ -1,95 +1,125 @@
-# Pawfit for Home Assistant
+# Pawfit（珀飞）国行版 Home Assistant 集成
 
-A community integration for Pawfit pet trackers: locations, battery and charging, signal, daily activity, and Find, Light and Alarm controls. This integration is unofficial and is not supported by Pawfit.
+面向 Pawfit（珀飞）国行版宠物定位器的社区 Home Assistant 集成：
+定位、电量与充电、信号、每日活动量，以及紧跟、灯、响铃控制。
 
-Thanks to **[@fullstackfool](https://github.com/fullstackfool/homeassistant-pawfit)** for contributing rate-limited polling, a shared HTTP session, request counting, an outage grace period, Locate and stale-position information through their fork. Their original commits are preserved in this repository. Community fixes and contributions are welcome.
+本集成是非官方的逆向云端 API 实现，Pawfit 官方不提供支持。
 
-## Use a separate Pawfit account
+本仓库 fork 自 [dansbaker/homeassistant-pawfit](https://github.com/dansbaker/homeassistant-pawfit)，
+改为对接国行后端（`api.mypawfit.cn`，集成域 `pawfit_cn`），并做了以下差异适配：
 
-**Do not use your main Pawfit account.** Pawfit sessions can displace the mobile app's login. Create another account, share your pets with it, sign into that account in the Pawfit app to accept the invitations, then return the app to your main account. Use the separate account's credentials in Home Assistant.
+- 后端地址与请求 UA 改为国行 App 的形态（`okhttp/5.0.0-alpha.14`）；
+- 支持国行的宠物 / 共享返回结构（`listpet` 的 tracker 嵌套在宠物里，共享账号走 `listpetinvitee`）；
+- 活动量接口兼容明文 JSON；
+- 定位坐标做了 GCJ-02 → WGS-84 转换（国行后端返回高德坐标，直接给 HA 会偏约 600 米）；
+- 共享账号拿不到型号时，用定位记录里的 `model` 回填；
+- 提供简体中文界面翻译。
 
-## Install
+## 请使用单独的 Pawfit 账号
 
-Home Assistant **2026.9 or newer** is required. Automated tests currently cover 2026.9.4 and 2026.10.4; see [development](#development) for the exact environments.
+**不要用主账号。** Pawfit 的会话会挤掉 App 的登录。请新建一个账号，把宠物共享给它，
+在 App 里用该账号接受共享后再切回主账号。Home Assistant 里填这个副账号的用户名和密码。
 
-Pawfit is included in the [HACS and Marketplace catalog](https://github.com/hacs/default/pull/13714), so you can search for it directly without adding a custom repository. Catalog updates may take some time to reach your installation.
+## 安装
 
-### Marketplace (Home Assistant 2026.11+)
+需要 Home Assistant **2026.9 或更新版本**。
 
-Open **Settings → Marketplace**, search for **Pawfit**, and download the integration. Restart Home Assistant if requested, then add **Pawfit Pet Tracker** under **Settings → Devices & services → Add integration**. Existing users keep their configured account and entities when updating.
+### 通过 HACS 自定义仓库安装
 
-### HACS (Home Assistant 2026.9–2026.10)
+在 HACS 中添加自定义仓库 `https://github.com/ericyzhu/home-assistant-integration-pawfit-cn`（类别选 **Integration**），
+下载后重启 Home Assistant，再到 **设置 → 设备与服务 → 添加集成** 里搜索 **Pawfit Pet Tracker**。
 
-Open HACS, search for **Pawfit**, download the integration and restart Home Assistant. Then add **Pawfit Pet Tracker** under **Settings → Devices & services → Add integration**.
+### 手动安装
 
-### Fallback: custom repository
+把本仓库的 `custom_components/pawfit_cn` 复制到 Home Assistant 配置目录的 `custom_components` 下，
+重启 Home Assistant 后添加集成。**只能配置一个 Pawfit 账号。**
 
-If Pawfit does not appear in search yet, refresh the catalog and try again. You can also add `https://github.com/dansbaker/homeassistant-pawfit` as a custom repository with category **Integration** in HACS or Marketplace, then download it. Marketplace may prompt you to connect GitHub when adding a custom repository.
+凭据失效时 HA 会提示重新认证。连接失败和接口返回异常会与密码错误分开报告。
 
-### Manual installation
+## 实体与控制
 
-For manual installation, copy `custom_components/pawfit_cn` from this repository into your Home Assistant configuration's `custom_components` directory. Alternatively, extract the release's `pawfit.zip` **into `custom_components/pawfit_cn/`**. Restart Home Assistant and add the integration.
+每个项圈提供：
 
-If credentials expire, use Home Assistant's reauthentication prompt. Connection failures and unexpected API responses are reported separately from rejected credentials. Only one Pawfit account can be configured.
+- 定位 `device_tracker`：定位精度、最后上报时间、位置年龄，以及 `stale` 和 `data_cached` 属性；
+- 电量百分比、充电状态、信号强度和最后上报时间；
+- 今日步数、卡路里和活动时长（小时）；
+- 紧跟、灯和响铃三个切换按钮、对应的状态二进制传感器与剩余时间传感器。
 
-## Entities and controls
+三种模式都是 10 分钟定时（由 Pawfit 上报）。再按一次对应按钮可提前结束。本地状态只在 API 确认后更新，
+确认只代表指令已送达 Pawfit，不代表设备已经实际动作。定时器随轮询周期刷新，不是每秒刷新。
 
-Each tracker provides:
+账号下还有**定位**按钮、**定位中**二进制传感器和 API 今日请求计数传感器。实体 ID 取决于 HA 的命名规则和既有注册表；
+升级时已有的 tracker 和模式实体 ID 会保留。
 
-- A GPS device tracker with accuracy, last-seen time, position age, `stale` and `data_cached` attributes.
-- Battery percentage, charging status, signal strength and last-seen sensors.
-- Daily steps, calories and active time (hours).
-- Find, Light and Alarm toggle buttons, active-state binary sensors and remaining-time sensors.
+### 定位
 
-Modes have a ten-minute timer reported by Pawfit. Press the corresponding button again to stop a mode early. Local state changes only after the API acknowledges the command; this acknowledges delivery to Pawfit, not physical operation of the tracker. Timers update with the polling cycle rather than every second.
+**定位**会临时给每个项圈打开**紧跟**，并等待相对起始位置的**新**定位。拿到新位置后（或三分钟后）停止它自己打开的**紧跟**。
+本来就在**紧跟**模式的项圈不受影响；定位期间手动按紧跟会接管该模式的归属。
 
-The account also provides a **Locate** button, a **Locating** binary sensor and an API request counter. Entity IDs depend on Home Assistant's naming and existing registry; existing tracker and mode unique IDs are preserved on upgrade.
+位置依然最多每分钟检查一次。Locate 成功只代表 Pawfit 返回了更新的位置，不代表验证了 GPS 精度或宠物实际所在。
 
-### Locate
+Locating 传感器给出 `waiting_for`、`last_result` 和 `cleanup_pending`。启动失败和停止未确认都会报告；
+失败的停止最多自动重试三次，若 `cleanup_pending` 仍存在，请到 App 查看或用 Find 按钮关掉后再用 Locate。
+卸载集成时只会停止 Locate 自己打开的 Find。
 
-Locate temporarily enables Find for each tracker and waits for a **new** position relative to its starting position. It stops the Find modes it started when a new fix arrives, or after three minutes. Trackers already in Find mode remain under your control. A manual Find press during Locate takes ownership of that tracker's mode.
+### 坐标说明
 
-Positions are still checked at most once a minute. A successful Locate means Pawfit returned a newer position; it does not independently verify GPS accuracy or the pet's physical location.
+国行后端返回的是高德坐标系（GCJ-02）。集成读入定位后会自动转换为 WGS-84 再交给 Home Assistant，
+所以使用 HA 自带地图或 `ha_cnmaps`（保持默认「坐标纠偏」开启）都能对齐。
 
-The Locating sensor exposes `waiting_for`, `last_result` and `cleanup_pending`. Failed starts and failed stop acknowledgements are reported. Failed stops receive at most three automatic attempts; if cleanup remains pending, inspect the Pawfit app or use the Find toggle to switch it off before starting Locate again. Unloading the integration attempts to stop only Find modes owned by Locate.
+### 轮询、断联与过期数据
 
-### Polling, outages and stale positions
+- 定位、电量、信号和模式定时器：**每分钟一次账号请求**，两次请求硬性间隔至少 55 秒；额外的刷新请求不会绕过限制；
+- 活动量：**每个项圈每 15 分钟一次**，并在 HA 时区的零点后刷新；
+- 按钮操作会额外增加命令请求，但不会触发更快的轮询；
+- 短暂断联时，最近的读数会保留最多 **15 分钟**，并标记 `data_cached: true`；部分响应里缺失的项圈各自过期；
+  认证失败会立刻要求重新认证；
+- 缓存读数是最后已知数据。请结合 **最后上报时间**、`position_age_minutes` 和 `stale` 判断；地图上有标记不代表项圈在线；
+  超过 15 分钟的位置图标会变成问号；
+- 活动量请求失败时保留当天最后一次有效数值，不会清零；新的一天在成功拉取前为未知。
 
-- Location, battery, signal and mode timers use **one account request per minute**, with a hard minimum spacing of 55 seconds. Extra refresh requests do not bypass this limit.
-- Activity uses **one request per tracker every 15 minutes**, and refreshes after midnight in Home Assistant's timezone.
-- Button presses add command requests; activating a mode does not start rapid polling.
-- During a transient outage, recent readings remain available for up to **15 minutes**, marked `data_cached: true`. Missing trackers in partial responses expire independently. Authentication failures request reauthentication immediately.
-- Cached readings are last-known data. Inspect **Last Time Seen**, `position_age_minutes` and `stale`; an available map marker does not mean a tracker is online. Positions older than 15 minutes have a question-mark icon.
-- Failed activity requests retain the last valid same-day totals rather than replacing them with zero. A new day's totals remain unknown until fetched successfully.
+两个项圈的情况下，计划内请求约 **每天 1,632 次**（不含登录、重试和命令）。
+诊断计数传感器包含每一次 HTTP 请求（含重试和命令），从集成加载开始计，本地零点重置。
 
-With two trackers, the scheduled requests total about **1,632 per day**, excluding login, retries and commands. The diagnostic counter includes every HTTP request, including retries and commands; its count starts at integration setup and resets at local midnight.
+## 反馈问题
 
-## Troubleshooting and contributions
+请在 [GitHub Issues](https://github.com/ericyzhu/home-assistant-integration-pawfit-cn/issues) 提交问题。
+请附上 Home Assistant 版本、集成版本、项圈型号、预期行为、最后上报时间，以及数据是否标记为 stale/cached；
+Locate 问题请附 `last_result` 和 `cleanup_pending`。分享前请去掉账号信息、令牌、项圈标识和精确坐标，
+不要贴密码或带签名的 API 原始 URL。
 
-Report problems in [GitHub issues](https://github.com/dansbaker/homeassistant-pawfit/issues). Include your Home Assistant version, integration version, tracker model, expected behaviour, last-seen time and whether data is marked stale/cached. For Locate, include `last_result` and `cleanup_pending`. Remove account details, tokens, tracker identifiers and precise coordinates from anything you share. Do not post passwords or raw authenticated API URLs.
+### 可分享的诊断日志
 
-### Shareable authentication diagnostics
+如果 App 能登录但 Home Assistant 报凭据被拒，请在 **设置 → 设备与服务 → Pawfit → 启用调试日志**，
+重试一次配置或重新认证，再关闭调试日志下载日志。反复重试或反复在 App 登录可能干扰诊断；
+临时性的服务端限制有可能，但一个笼统的认证错误并不能证明这一点。
 
-If the app accepts your login but Home Assistant reports rejected credentials, enable debug logging on **Settings → Devices & services → Pawfit → Enable debug logging**. Retry setup or reauthentication once, then disable debug logging to download the log. Repeated retries or app logins may interfere with diagnosis; a temporary vendor-side restriction is possible but is not confirmed by a generic authentication error.
+只分享包含 **`Pawfit diagnostic:`** 的行，并说明 HA/集成版本以及是否为共享的副账号。
+这些行只记录固定的请求阶段/结果、HTTP 状态码、有界的数值型 `messageId`、响应数据类型，以及是否包含会话字段的布尔值；
+不包含密码、邮箱、账号/宠物/项圈 ID、会话令牌、签名、URL、原始响应、供应商自由文本和位置数据。
+下载的日志中其他行可能仍含隐私信息，分享前请自行检查。
 
-Share only lines containing **`Pawfit diagnostic:`**, together with your Home Assistant/integration versions and whether this is a separate invited account. These lines record only fixed request stages/outcomes, HTTP status, a bounded numeric Pawfit `messageId`, response data type, and booleans indicating whether session fields were present. They omit passwords, email addresses, account/pet/tracker IDs, session tokens, signatures, URLs, raw bodies, free-text vendor messages and location data. Other lines in a downloaded Home Assistant log may still contain private information; inspect them before sharing.
-
-Examples (synthetic):
+示例（合成）：
 
 ```text
 Pawfit diagnostic: stage=login outcome=accepted http_status=200 success=True message_id=unavailable data_type=object user_id_present=True session_id_present=True
 Pawfit diagnostic: stage=shared_trackers outcome=http_error http_status=403 success=unavailable message_id=unavailable data_type=null user_id_present=False session_id_present=False
 ```
 
-`login` identifies the sign-in request; `shared_trackers` identifies the subsequent shared-pet request. `session_refresh` means a request returned 401/403 and the existing one-time reauthentication path was triggered. A numeric vendor error code helps correlate reports, but does not by itself prove a bad password or a temporary lockout. Login starts, successful logins and session reuse are recorded at info level; failures appear at warning level. Other successful request diagnostics require debug logging. Fixed `context` labels distinguish setup validation, reauthentication validation and entry setup. `login_attempt` counts attempts within that client only (it resets for a new client); `login_reason` distinguishes explicit validation, a missing session and an HTTP-triggered session refresh. These contain no account or session identifiers. Capture logging before submitting credentials so the initial successful login, if any, is included.
+`login` 是登录请求；`shared_trackers` 是后续的宠物/项圈列表请求。`session_refresh` 表示请求返回 401/403 并触发了重新认证。
+数值型错误码有助于归类，但本身不能证明密码错误或临时锁定。登录开始、成功和会话复用记在 info 级别，失败记在 warning 级别，
+其余成功请求的诊断需要 debug 日志。`context`、`login_attempt`、`login_reason` 等固定标签都不含账号或会话标识。
+请先开日志再提交凭据，以便包含最初的成功登录。
 
-The integration uses a reverse-engineered cloud API, which may change. Hardware behaviour still needs testing on different tracker models. Please use the Pawfit app for time-critical tracking.
+登录失败时也可以开启 **设置 → 设备与服务 → Pawfit → 启用调试日志** 后再提交一次凭据（不要中途重启或重载），
+然后关闭日志下载，分享其中所有 `Pawfit diagnostic:` 行（含 `started`、`accepted`/`rejected`、`session_handoff`）。
+`session_handoff` 的结果为 `stored`、`reused`、`absent` 或 `mismatch`，重启/重载后为 `absent` 是正常的。
 
-See [0.5.0 release notes](docs/releases/0.5.0.md) and the [review record](docs/community-review.md) for the imported work, fixes and remaining limitations.
+本集成使用逆向的云端 API，接口可能变化；硬件行为还需要在不同型号上验证。时间敏感的场景请以 Pawfit App 为准。
 
-## Development
+## 开发
 
-Use Python 3.14 and an isolated environment:
+使用 Python 3.14 和独立环境：
 
 ```sh
 python3.14 -m venv .venv
@@ -100,18 +130,11 @@ ruff check custom_components tests
 ruff format --check custom_components tests
 ```
 
-`requirements_test.txt` pins the HA 2026.9.4 test harness. `requirements_test_2026_10.txt` pins the HA 2026.10.4 harness; run it in a separate environment. CI runs both and enforces **95% combined statement/branch coverage**. Tests use synthetic API responses and fake time; they never log into a real account or command real trackers.
+`requirements_test.txt` 固定 HA 2026.9.4 测试环境；`requirements_test_2026_10.txt` 固定 HA 2026.10.4 环境，
+需要在单独的环境里运行。测试使用合成的 API 响应和假时间，不会登录真实账号或操作真实项圈。
+测试覆盖轮询限速、断联/恢复、部分响应、重新认证、异常响应、命令失败、Locate 的归属和清理、加载/卸载以及实体注册稳定性；
+这些测试不能证明真实设备行为或未测试的 HA 版本兼容性。
 
-Coverage includes polling limits, outage/recovery, partial responses, reauthentication, malformed responses, command failures, Locate ownership and cleanup, setup/unload and registry stability. These tests do not prove physical tracker behaviour or compatibility with untested Home Assistant versions.
-
-## License
+## 许可证
 
 [Apache 2.0](LICENSE)
-
-### Authentication diagnostics (v0.5.3+)
-
-If setup fails, enable debug logging under **Settings → Devices & services → Pawfit → Enable debug logging** before submitting credentials. Complete setup or **Reconfigure** once. Do not restart or reload between enabling logging and reproducing the failure. Then disable debug logging to download the log.
-
-Share every line containing `Pawfit diagnostic:` from that attempt, including `started`, `accepted`/`rejected`, and `session_handoff` lines. Include your Home Assistant and integration versions, whether this was initial setup, reconfiguration, reload or startup, and whether you use email/password or social sign-in.
-
-The temporary `client` label connects validation and setup without identifying your account. Handoff outcomes are `stored`, `reused`, `absent` or `mismatch`; absent is expected after a restart/reload. These lines exclude credentials, session tokens, account/tracker identifiers and locations. Review the downloaded log and share only the diagnostic lines: other log content may contain private information. Social sign-in is not currently supported.

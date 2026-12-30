@@ -478,17 +478,18 @@ class PawfitDataUpdateCoordinator(DataUpdateCoordinator):
 
 class PawfitDeviceTracker(TrackerEntity):
     _attr_should_poll = False
+    _attr_has_entity_name = True
+    _attr_translation_key = "tracker"
 
     def __init__(self, tracker, coordinator):
         self._tracker = tracker
         self._coordinator = coordinator
         self._tracker_id = tracker["tracker_id"]
-        self._attr_name = f"{tracker['name']}'s PawFit Tracker"
         self._attr_unique_id = str(tracker["petId"])
         self._attr_source_type = SourceType.GPS
         self._attr_device_info = {
             "identifiers": {(DOMAIN, str(self._tracker_id))},
-            "name": f"{tracker['name']}'s PawFit Tracker",
+            "name": tracker["name"],
             "model": tracker.get("model", "Unknown"),
             "manufacturer": "PawFit",
             "translation_key": "pawfit_tracker",

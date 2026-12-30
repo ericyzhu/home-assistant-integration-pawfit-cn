@@ -2,13 +2,14 @@
   "domain": "pawfit_cn",
   "name": "Pawfit Pet Tracker",
   "codeowners": [
-    "@dansbaker"
+    "@dansbaker",
+    "@ericyzhu"
   ],
   "config_flow": true,
-  "documentation": "https://github.com/dansbaker/homeassistant-pawfit#readme",
+  "documentation": "https://github.com/ericyzhu/home-assistant-integration-pawfit-cn#readme",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/dansbaker/homeassistant-pawfit/issues",
+  "issue_tracker": "https://github.com/ericyzhu/home-assistant-integration-pawfit-cn/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "0.5.3"

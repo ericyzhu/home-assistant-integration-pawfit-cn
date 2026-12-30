@@ -100,3 +100,26 @@ async def test_cleanup_attempts_are_bounded_and_new_locate_is_blocked(
     assert hass.states.get(locating).attributes["cleanup_pending"] == ["Tom"]
     with pytest.raises(HomeAssistantError, match="cleanup is pending"):
         await press(hass, button)
+
+
+def test_entity_names_are_translated_in_every_language_file():
+    """strings.json and all translations must expose the same entity keys."""
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent / "custom_components" / "pawfit_cn"
+    english = json.loads((root / "translations" / "en.json").read_text("utf-8"))
+    chinese = json.loads((root / "translations" / "zh-Hans.json").read_text("utf-8"))
+    assert json.loads((root / "strings.json").read_text("utf-8")) == english
+    for platform, keys in english["entity"].items():
+        assert set(keys) == set(chinese["entity"][platform])
+        assert all(v["name"] for v in chinese["entity"][platform].values())
+    assert chinese["entity"]["button"]["locate"]["name"] == "Pawfit 定位"
+    assert chinese["entity"]["binary_sensor"]["locating"]["name"] == "Pawfit 定位中"
+    assert chinese["entity"]["button"]["find_mode"]["name"] == "紧跟"
+    assert chinese["entity"]["button"]["light_mode"]["name"] == "灯"
+    assert chinese["entity"]["button"]["alarm_mode"]["name"] == "响铃"
+    assert (
+        chinese["entity"]["sensor"]["api_requests_today"]["name"]
+        == "PawFit API 今日请求次数"
+    )

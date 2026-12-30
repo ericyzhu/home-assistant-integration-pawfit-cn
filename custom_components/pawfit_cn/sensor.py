@@ -21,6 +21,7 @@ class PawfitSensor(SensorEntity):
     """Base sensor class for Pawfit trackers."""
 
     _attr_should_poll = False
+    _attr_has_entity_name = True
 
     def __init__(
         self, tracker, coordinator, kind, name, unit=None, icon=None, device_class=None
@@ -28,7 +29,7 @@ class PawfitSensor(SensorEntity):
         self._tracker = tracker
         self._coordinator = coordinator
         self._kind = kind  # e.g. 'battery', 'accuracy', 'signal', etc.
-        self._attr_name = f"{tracker['name']}'s PawFit Tracker {name}"
+        self._attr_translation_key = kind
         self._attr_unique_id = f"{tracker['petId']}_{kind}"
         self._tracker_id = tracker["tracker_id"]
         self._attr_native_unit_of_measurement = unit
@@ -37,7 +38,7 @@ class PawfitSensor(SensorEntity):
             self._attr_device_class = device_class
         self._attr_device_info = {
             "identifiers": {(DOMAIN, str(self._tracker_id))},
-            "name": f"{tracker['name']}'s PawFit Tracker",
+            "name": tracker["name"],
             "model": tracker.get("model", "Unknown"),
         }
 
@@ -45,9 +46,7 @@ class PawfitSensor(SensorEntity):
     def native_value(self):
         """Return the sensor value."""
         if self._coordinator.data is None:
-            _LOGGER.debug(
-                f"Sensor {self._attr_name} ({self._kind}): No coordinator data available"
-            )
+            _LOGGER.debug(f"Sensor {self._kind}: No coordinator data available")
             return None
 
         loc = self._coordinator.data.get(str(self._tracker_id), {})
@@ -60,7 +59,7 @@ class PawfitSensor(SensorEntity):
         # Add debug logging specifically for activity sensors
         if self._kind in ["steps_today", "calories_today", "active_time_today"]:
             _LOGGER.debug(
-                f"Activity sensor {self._attr_name} ({self._kind}): tracker_data_keys={list(loc.keys())}, value={value}"
+                f"Activity sensor {self._kind}: tracker_data_keys={list(loc.keys())}, value={value}"
             )
 
         return value
@@ -88,19 +87,20 @@ class PawfitTimestampSensor(SensorEntity):
     """Sensor for timestamp-based data like Last Time Seen."""
 
     _attr_should_poll = False
+    _attr_has_entity_name = True
 
     def __init__(self, tracker, coordinator, kind, name, icon=None):
         self._tracker = tracker
         self._coordinator = coordinator
         self._kind = kind
         self._tracker_id = tracker["tracker_id"]
-        self._attr_name = f"{tracker['name']}'s PawFit Tracker {name}"
+        self._attr_translation_key = kind
         self._attr_unique_id = f"{tracker['petId']}_{kind}"
         self._attr_device_class = SensorDeviceClass.TIMESTAMP
         self._attr_icon = icon or "mdi:clock-outline"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, str(self._tracker_id))},
-            "name": f"{tracker['name']}'s PawFit Tracker",
+            "name": tracker["name"],
             "model": tracker.get("model", "Unknown"),
         }
 
@@ -144,19 +144,20 @@ class PawfitTimerSensor(SensorEntity):
     """Sensor for countdown timers (Find Mode and Light Mode)."""
 
     _attr_should_poll = False
+    _attr_has_entity_name = True
 
     def __init__(self, tracker, coordinator, timer_type, name, icon=None):
         self._tracker = tracker
         self._coordinator = coordinator
         self._timer_type = timer_type  # 'timer' or 'light_timer'
         self._tracker_id = tracker["tracker_id"]
-        self._attr_name = f"{tracker['name']}'s PawFit Tracker {name}"
+        self._attr_translation_key = timer_type
         self._attr_unique_id = f"{tracker['petId']}_{timer_type}_countdown"
         self._attr_native_unit_of_measurement = "s"  # seconds
         self._attr_icon = icon or "mdi:timer"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, str(self._tracker_id))},
-            "name": f"{tracker['name']}'s PawFit Tracker",
+            "name": tracker["name"],
             "model": tracker.get("model", "Unknown"),
             "manufacturer": "PawFit",
             "translation_key": "pawfit_tracker",
@@ -207,6 +208,7 @@ class PawfitRequestCountSensor(SensorEntity):
     """
 
     _attr_should_poll = False
+    _attr_has_entity_name = True
     _attr_icon = "mdi:counter"
     _attr_native_unit_of_measurement = "requests"
     _attr_state_class = SensorStateClass.TOTAL_INCREASING
@@ -214,7 +216,7 @@ class PawfitRequestCountSensor(SensorEntity):
 
     def __init__(self, coordinator, entry_id):
         self._coordinator = coordinator
-        self._attr_name = "PawFit API Requests Today"
+        self._attr_translation_key = "api_requests_today"
         self._attr_unique_id = f"{entry_id}_api_requests_today"
 
     @property
