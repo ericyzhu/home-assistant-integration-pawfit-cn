@@ -1,6 +1,4 @@
 {
-  "name": "Pawfit Integration",
-  "homeassistant": "2026.9.0",
-  "zip_release": true,
-  "filename": "pawfit.zip"
+  "name": "Pawfit CN Integration",
+  "homeassistant": "2026.9.0"
 }
