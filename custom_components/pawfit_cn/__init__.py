@@ -64,6 +64,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Start the coordinator to begin polling
     await coordinator.async_config_entry_first_refresh()
 
+    # Shared-account records (listpetinvitee) carry no model; the location
+    # records do ("model": "TR42"), so backfill it before the platforms read it.
+    data = coordinator.data if isinstance(coordinator.data, dict) else {}
+    for tracker in trackers:
+        record = data.get(str(tracker["tracker_id"]))
+        raw = record.get("_raw") if isinstance(record, dict) else None
+        model = raw.get("model") if isinstance(raw, dict) else None
+        if isinstance(model, str) and tracker.get("model") in (None, "Unknown"):
+            tracker["model"] = model
+
     # Store coordinator in hass.data for platforms to use
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 

@@ -15,8 +15,25 @@ from custom_components.pawfit_cn.helpers import (
     wgs84_to_gcj02,
 )
 from custom_components.pawfit_cn.pawfit_api import calculate_api_sign
-from .conftest import advance
+from .conftest import MockConfigEntry, advance
 from .test_rate_limit import entity_id, locate_entities, press
+
+
+async def test_shared_pet_model_is_backfilled_from_location(hass, pawfit):
+    """listpetinvitee has no model; the location record does."""
+    pawfit.shared_only = True
+    pawfit.shared_pets = [{"petId": 11, "trackerId": 1001, "name": "Tom", "ownerId": 1}]
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Pawfit Account",
+        data={"username": "spare@example.com", "password": "pw", "userId": "u1"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    assert coordinator.trackers[0]["model"] == "TR42"
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
 def test_gcj02_coordinates_are_converted_back_to_wgs84():
