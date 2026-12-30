@@ -8,10 +8,26 @@ import pytest
 
 from custom_components.pawfit_cn.const import DOMAIN
 from custom_components.pawfit_cn.device_tracker import coordinate, fix_time
-from custom_components.pawfit_cn.helpers import battery_level, charging
+from custom_components.pawfit_cn.helpers import (
+    battery_level,
+    charging,
+    gcj02_to_wgs84,
+    wgs84_to_gcj02,
+)
 from custom_components.pawfit_cn.pawfit_api import calculate_api_sign
 from .conftest import advance
 from .test_rate_limit import entity_id, locate_entities, press
+
+
+def test_gcj02_coordinates_are_converted_back_to_wgs84():
+    """CN API fixes are GCJ-02; HA expects WGS-84."""
+    home_gcj = (22.51307054734342, 113.9316037334092)
+    home_wgs = (22.516101, 113.926731)
+    lat, lng = gcj02_to_wgs84(*home_gcj)
+    assert lat == pytest.approx(home_wgs[0], abs=1e-4)
+    assert lng == pytest.approx(home_wgs[1], abs=1e-4)
+    assert wgs84_to_gcj02(lat, lng) == pytest.approx(home_gcj, abs=1e-5)
+    assert gcj02_to_wgs84(52.63, 1.29) == (52.63, 1.29)
 
 
 async def test_location_reauth_rebuilds_url_and_signature(

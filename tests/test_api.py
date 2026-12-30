@@ -188,6 +188,31 @@ async def test_list_shaped_device_responses_accept_identifier_aliases(api, alias
     assert locations["7"]["latitude"] == 0 and locations["7"]["last_update"] == 123
 
 
+async def test_locations_convert_gcj02_to_wgs84(api):
+    api._session.request.return_value = response(
+        {
+            "success": True,
+            "data": [
+                {
+                    "tracker": 7,
+                    "state": {
+                        "location": {
+                            "latitude": 22.51307054734342,
+                            "longitude": 113.9316037334092,
+                            "utcDateTime": 123,
+                        },
+                        "power": 50,
+                        "signal": -70,
+                    },
+                }
+            ],
+        }
+    )
+    locations = await api.async_get_locations(["7"])
+    assert locations["7"]["latitude"] == pytest.approx(22.516101, abs=1e-4)
+    assert locations["7"]["longitude"] == pytest.approx(113.926731, abs=1e-4)
+
+
 @pytest.mark.parametrize("payload", [None, 42, "bad"])
 async def test_invalid_collection_shapes_raise(api, payload):
     api._session.request.return_value = response({"success": True, "data": payload})

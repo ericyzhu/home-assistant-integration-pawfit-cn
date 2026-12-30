@@ -12,6 +12,7 @@ import time
 import uuid
 from datetime import datetime, timedelta
 from .const import BASE_URL, USER_AGENT, REQUEST_TIMEOUT_SECONDS
+from .helpers import gcj02_to_wgs84
 
 from .exceptions import (
     PawfitApiError,
@@ -58,6 +59,20 @@ def calculate_api_sign(
     """
     data = f"{session_id}{user_id}{identity}{target}{tracker}{pet}{PAWFIT_SECRET}"
     return _sha256_hex(data)
+
+
+def _wgs84_coords(location):
+    """CN location fixes are GCJ-02; convert to WGS-84 for Home Assistant."""
+    latitude = location.get("latitude")
+    longitude = location.get("longitude")
+    if (
+        isinstance(latitude, (int, float))
+        and isinstance(longitude, (int, float))
+        and not isinstance(latitude, bool)
+        and not isinstance(longitude, bool)
+    ):
+        return gcj02_to_wgs84(float(latitude), float(longitude))
+    return latitude, longitude
 
 
 class PawfitApiClient:
@@ -426,9 +441,10 @@ class PawfitApiClient:
             location = state.get("location")
             if not isinstance(location, dict):
                 location = {}
+            latitude, longitude = _wgs84_coords(location)
             result[str(tid)] = {
-                "latitude": location.get("latitude"),
-                "longitude": location.get("longitude"),
+                "latitude": latitude,
+                "longitude": longitude,
                 "accuracy": location.get("accuracy"),
                 "last_update": location.get("utcDateTime"),
                 "battery": state.get("power"),
