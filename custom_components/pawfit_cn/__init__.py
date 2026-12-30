@@ -58,7 +58,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except PawfitError:
         raise ConfigEntryNotReady("Pawfit account data is unavailable") from None
     if not trackers:
-        raise ConfigEntryNotReady("No shared trackers were returned by Pawfit")
+        raise ConfigEntryNotReady("No trackers were returned by Pawfit")
     coordinator = PawfitDataUpdateCoordinator(hass, client, trackers)
 
     # Start the coordinator to begin polling

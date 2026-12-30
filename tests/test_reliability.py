@@ -6,10 +6,10 @@ from urllib.parse import urlsplit, parse_qs
 
 import pytest
 
-from custom_components.pawfit.const import DOMAIN
-from custom_components.pawfit.device_tracker import coordinate, fix_time
-from custom_components.pawfit.helpers import battery_level, charging
-from custom_components.pawfit.pawfit_api import calculate_api_sign
+from custom_components.pawfit_cn.const import DOMAIN
+from custom_components.pawfit_cn.device_tracker import coordinate, fix_time
+from custom_components.pawfit_cn.helpers import battery_level, charging
+from custom_components.pawfit_cn.pawfit_api import calculate_api_sign
 from .conftest import advance
 from .test_rate_limit import entity_id, locate_entities, press
 
@@ -17,7 +17,7 @@ from .test_rate_limit import entity_id, locate_entities, press
 async def test_location_reauth_rebuilds_url_and_signature(
     hass, freezer, pawfit, setup_entry, caplog
 ):
-    caplog.set_level(logging.DEBUG, logger="custom_components.pawfit.pawfit_api")
+    caplog.set_level(logging.DEBUG, logger="custom_components.pawfit_cn.pawfit_api")
     pawfit.require_current_token = True
     pawfit.fail_next_location_with_403 = True
     await advance(hass, freezer, 61)

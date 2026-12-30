@@ -4,15 +4,15 @@ import time
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
-from custom_components.pawfit.const import DOMAIN
-from custom_components.pawfit.helpers import battery_code, mode_remaining
-from custom_components.pawfit.device_tracker import PawfitDeviceTracker, fix_time
-from custom_components.pawfit.sensor import (
+from custom_components.pawfit_cn.const import DOMAIN
+from custom_components.pawfit_cn.helpers import battery_code, mode_remaining
+from custom_components.pawfit_cn.device_tracker import PawfitDeviceTracker, fix_time
+from custom_components.pawfit_cn.sensor import (
     PawfitSensor,
     PawfitTimerSensor,
     PawfitTimestampSensor,
 )
-from custom_components.pawfit.binary_sensor import PawfitChargingSensor
+from custom_components.pawfit_cn.binary_sensor import PawfitChargingSensor
 from .conftest import advance
 from .test_rate_limit import entity_id, press, locate_entities
 

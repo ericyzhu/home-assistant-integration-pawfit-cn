@@ -7,12 +7,12 @@ from unittest.mock import AsyncMock, MagicMock, Mock
 import aiohttp
 import pytest
 
-from custom_components.pawfit.pawfit_api import (
+from custom_components.pawfit_cn.pawfit_api import (
     PawfitApiClient,
     calculate_api_sign,
     calculate_login_sign,
 )
-from custom_components.pawfit.exceptions import (
+from custom_components.pawfit_cn.exceptions import (
     PawfitApiError,
     PawfitAuthenticationError,
     PawfitConnectionError,
@@ -267,6 +267,95 @@ async def test_corrupt_activity_zip_releases_response(api, body):
     r.release.assert_called_once()
 
 
+async def test_activity_accepts_overseas_zip_envelope(api):
+    """CN sends plain JSON; the overseas host wraps base64(zlib(json))."""
+    import base64
+    import zlib
+
+    body = {
+        "data": {
+            "activities": [
+                {"hourlyStats": [{"calorie": 1.0, "active": 0.5, "pace": 10}]}
+            ]
+        }
+    }
+    packed = base64.urlsafe_b64encode(zlib.compress(json.dumps(body).encode())).decode()
+    api._session.request.return_value = response(text=packed)
+    stats = await api.async_get_activity_stats("1")
+    assert stats == {
+        "total_steps": 10,
+        "total_calories": 1.0,
+        "total_active_hours": 0.5,
+    }
+
+
+async def test_listpet_nests_tracker_inside_pet(api):
+    api._session.request.return_value = response(
+        {
+            "success": True,
+            "data": [
+                {
+                    "id": 552337470,
+                    "name": "露西",
+                    "tracker": {"id": 492622573, "model": "TR42"},
+                },
+                {"id": 552337471, "name": "未绑定", "tracker": None},
+                {
+                    "id": 552337472,
+                    "name": "旧格式",
+                    "petId": 99,
+                    "tracker_id": "8888",
+                    "model": "TR3",
+                },
+            ],
+        }
+    )
+    assert await api.async_get_trackers() == [
+        {
+            "tracker_id": "492622573",
+            "petId": 552337470,
+            "name": "露西",
+            "model": "TR42",
+        },
+        {
+            "tracker_id": "8888",
+            "petId": 99,
+            "name": "旧格式",
+            "model": "TR3",
+        },
+    ]
+
+
+async def test_shared_account_reads_trackers_from_listpetinvitee(api):
+    """A non-owner account: listpet is empty, listpetinvitee carries the pet."""
+    api._session.request.side_effect = [
+        response({"success": True, "data": []}),
+        response(
+            {
+                "success": True,
+                "data": [
+                    {
+                        "petId": 552337470,
+                        "trackerId": 492622573,
+                        "trackerIdentity": "C2XNTRZU",
+                        "name": "露西",
+                        "ownerId": 552336592,
+                    },
+                    {"petId": 1, "name": "no tracker"},
+                ],
+            }
+        ),
+    ]
+    assert await api.async_get_trackers() == [
+        {
+            "tracker_id": "492622573",
+            "petId": 552337470,
+            "name": "露西",
+            "model": "Unknown",
+        }
+    ]
+
+
 @pytest.mark.parametrize(
     "code", [501, "private-user", True, {"secret": "private-password"}, 10**30]
 )
@@ -288,7 +377,9 @@ async def test_login_diagnostics_allowlist_excludes_private_response_data(
         "PRIVATE-field-name": "PRIVATE-value",
     }
     login_response(api, response(payload))
-    with caplog.at_level(logging.DEBUG, logger="custom_components.pawfit.pawfit_api"):
+    with caplog.at_level(
+        logging.DEBUG, logger="custom_components.pawfit_cn.pawfit_api"
+    ):
         with pytest.raises(PawfitAuthenticationError):
             await api.async_login()
     text = caplog.text
@@ -303,7 +394,7 @@ async def test_login_diagnostics_allowlist_excludes_private_response_data(
         "private-password",
         "PRIVATE",
         "51.2345",
-        "pawfitapi.latsen.com",
+        "mypawfit.cn",
         "sign=",
     ):
         assert value not in text
@@ -325,7 +416,9 @@ async def test_success_then_shared_tracker_failure_is_distinguishable(api, caplo
     api._session.request.return_value = response(
         {"success": False, "messageId": 501, "message": "PRIVATE denial"}
     )
-    with caplog.at_level(logging.DEBUG, logger="custom_components.pawfit.pawfit_api"):
+    with caplog.at_level(
+        logging.DEBUG, logger="custom_components.pawfit_cn.pawfit_api"
+    ):
         with pytest.raises(PawfitApiError):
             await api.async_get_trackers()
     assert "stage=login outcome=accepted" in caplog.text
@@ -356,7 +449,7 @@ async def test_auth_logging_rejects_private_context_labels(api, caplog):
     import logging
 
     api.set_auth_context("PRIVATE_CONTEXT")
-    with caplog.at_level(logging.INFO, logger="custom_components.pawfit.pawfit_api"):
+    with caplog.at_level(logging.INFO, logger="custom_components.pawfit_cn.pawfit_api"):
         api.log_session_reused()
     assert "context=runtime" in caplog.text
     assert "PRIVATE_CONTEXT" not in caplog.text

@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant import config_entries
-from custom_components.pawfit.exceptions import (
+from custom_components.pawfit_cn.exceptions import (
     PawfitAuthenticationError,
     PawfitConnectionError,
     PawfitInvalidResponseError,
@@ -22,7 +22,7 @@ from .conftest import DOMAIN, MockConfigEntry
 )
 async def test_login_errors_are_distinct_and_retryable(hass, error, expected):
     with patch(
-        "custom_components.pawfit.config_flow.PawfitConfigFlow._login",
+        "custom_components.pawfit_cn.config_flow.PawfitConfigFlow._login",
         side_effect=error,
     ):
         result = await hass.config_entries.flow.async_init(
@@ -34,10 +34,10 @@ async def test_login_errors_are_distinct_and_retryable(hass, error, expected):
     assert result["errors"] == {"base": expected}
     with (
         patch(
-            "custom_components.pawfit.config_flow.PawfitConfigFlow._login",
+            "custom_components.pawfit_cn.config_flow.PawfitConfigFlow._login",
             return_value={"userId": "u1"},
         ),
-        patch("custom_components.pawfit.async_setup_entry", return_value=True),
+        patch("custom_components.pawfit_cn.async_setup_entry", return_value=True),
     ):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"username": "a", "password": "new"}
@@ -52,7 +52,7 @@ async def test_duplicate_legacy_account_is_not_created(hass):
     entry = MockConfigEntry(domain=DOMAIN, data={"username": "A", "password": "b"})
     entry.add_to_hass(hass)
     with patch(
-        "custom_components.pawfit.config_flow.PawfitConfigFlow._login",
+        "custom_components.pawfit_cn.config_flow.PawfitConfigFlow._login",
         return_value={"userId": "u1"},
     ):
         result = await hass.config_entries.flow.async_init(
@@ -76,7 +76,7 @@ async def test_reauth_preserves_entry_and_rejects_different_account(hass):
     )
     assert result["step_id"] == "reauth_confirm"
     with patch(
-        "custom_components.pawfit.config_flow.PawfitConfigFlow._login",
+        "custom_components.pawfit_cn.config_flow.PawfitConfigFlow._login",
         return_value={"userId": "other"},
     ):
         result = await hass.config_entries.flow.async_configure(
@@ -85,7 +85,7 @@ async def test_reauth_preserves_entry_and_rejects_different_account(hass):
     assert result["errors"] == {"base": "wrong_account"}
     with (
         patch(
-            "custom_components.pawfit.config_flow.PawfitConfigFlow._login",
+            "custom_components.pawfit_cn.config_flow.PawfitConfigFlow._login",
             return_value={"userId": "u1"},
         ),
         patch.object(hass.config_entries, "async_reload", return_value=True),
@@ -118,7 +118,7 @@ async def test_user_form_and_real_login_do_not_store_session_token(hass, pawfit)
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     assert result["type"] == "form"
-    with patch("custom_components.pawfit.async_setup_entry", return_value=True):
+    with patch("custom_components.pawfit_cn.async_setup_entry", return_value=True):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {"username": "a", "password": "b"}
         )
@@ -151,7 +151,7 @@ async def test_validated_login_is_reused_through_real_setup(
 
     import logging
 
-    caplog.set_level(logging.INFO, logger="custom_components.pawfit.pawfit_api")
+    caplog.set_level(logging.INFO, logger="custom_components.pawfit_cn.pawfit_api")
     original = pawfit._respond
 
     def reject_repeat(endpoint, method, url):
@@ -189,7 +189,7 @@ async def test_validated_login_is_reused_through_real_setup(
     await hass.async_block_till_done()
     assert entry.state == ConfigEntryState.LOADED
     assert pawfit.count("login") == 1
-    assert pawfit.count("listpetinvitee") == 1
+    assert pawfit.count("listpet") == 1
     accepted = [
         r.message for r in caplog.records if "stage=login outcome=accepted" in r.message
     ]

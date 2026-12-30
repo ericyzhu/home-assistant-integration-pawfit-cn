@@ -308,7 +308,11 @@ class PawfitApiClient:
         return response
 
     async def _json_request(self, endpoint, params=None, sign_params=None):
-        stage = "shared_trackers" if endpoint == "listpetinvitee" else "account_data"
+        stage = (
+            "shared_trackers"
+            if endpoint in ("listpetinvitee", "listpet")
+            else "account_data"
+        )
         response = await self._request_with_reauth(
             "GET",
             BASE_URL + endpoint + "/1/1",
@@ -349,24 +353,63 @@ class PawfitApiClient:
         raise PawfitInvalidResponseError("Pawfit returned an invalid device collection")
 
     async def async_get_trackers(self):
-        payload = await self._json_request("listpetinvitee")
+        """List pets that have a tracker bound (own pets + pets shared with us).
+
+        CN shapes:
+        - listpet (own pets): each pet nests its tracker,
+          {"id": <petId>, "name": ..., "tracker": {"id": <trackerId>, "model": ...}}.
+        - listpetinvitee (pets shared with this account): flat records,
+          {"petId": ..., "trackerId": ..., "name": ...}. Empty for an owner.
+        """
+        payload = await self._json_request("listpet")
+        if not isinstance(payload, (list, dict)):
+            raise PawfitInvalidResponseError(
+                "Pawfit returned an invalid device collection"
+            )
         trackers = []
+        seen = set()
         for tid, item in self._records(payload):
-            if (
-                not isinstance(item, dict)
-                or tid is None
-                or not item.get("name")
-                or item.get("petId") is None
-            ):
+            if not isinstance(item, dict) or not item.get("name"):
                 continue
+            tracker = item.get("tracker")
+            if isinstance(tracker, dict) and tracker.get("id") is not None:
+                tracker_id = str(tracker["id"])
+                pet_id = item.get("id", item.get("petId"))
+                model = tracker.get("model", "Unknown")
+            elif tid is not None and item.get("petId") is not None:
+                tracker_id = str(tid)
+                pet_id = item["petId"]
+                model = item.get("model", "Unknown")
+            else:
+                continue
+            if tracker_id in seen:
+                continue
+            seen.add(tracker_id)
             trackers.append(
                 {
-                    "tracker_id": str(tid),
-                    "petId": item["petId"],
+                    "tracker_id": tracker_id,
+                    "petId": pet_id,
                     "name": item["name"],
-                    "model": item.get("model", "Unknown"),
+                    "model": model,
                 }
             )
+        shared = await self._json_request("listpetinvitee")
+        if isinstance(shared, list):
+            for item in shared:
+                if not isinstance(item, dict) or not item.get("name"):
+                    continue
+                tracker_id = item.get("trackerId")
+                if tracker_id is None or str(tracker_id) in seen:
+                    continue
+                seen.add(str(tracker_id))
+                trackers.append(
+                    {
+                        "tracker_id": str(tracker_id),
+                        "petId": item.get("petId"),
+                        "name": item["name"],
+                        "model": item.get("model", "Unknown"),
+                    }
+                )
         return trackers
 
     async def async_get_locations(self, tracker_ids):
@@ -450,22 +493,29 @@ class PawfitApiClient:
         )
         try:
             text = await self._read_text(response)
-            try:
-                # Bound decompression; a malformed response must not exhaust memory.
-                decoder = zlib.decompressobj()
-                raw = decoder.decompress(
-                    base64.urlsafe_b64decode(text + "=="), 2_000_000
-                )
-                if not decoder.eof:
-                    raise ValueError("Incomplete/oversized activity response")
-                data = self._decode_json(raw)
-                return self._compile_daily_activity_stats(data)
-            except (ValueError, TypeError, zlib.error):
-                raise PawfitInvalidResponseError(
-                    "Pawfit returned invalid activity data"
-                ) from None
+            data = self._decode_activity_body(text)
+            return self._compile_daily_activity_stats(data)
         finally:
             response.release()
+
+    @staticmethod
+    def _decode_activity_body(text):
+        """CN returns plain JSON; the overseas host wraps base64(zlib(json))."""
+        try:
+            return json.loads(text)
+        except (ValueError, TypeError):
+            pass
+        try:
+            # Bound decompression; a malformed response must not exhaust memory.
+            decoder = zlib.decompressobj()
+            raw = decoder.decompress(base64.urlsafe_b64decode(text + "=="), 2_000_000)
+            if not decoder.eof:
+                raise ValueError("Incomplete/oversized activity response")
+            return json.loads(raw)
+        except (ValueError, TypeError, zlib.error):
+            raise PawfitInvalidResponseError(
+                "Pawfit returned invalid activity data"
+            ) from None
 
     def _compile_daily_activity_stats(self, data):
         try:

@@ -28,7 +28,7 @@ If Pawfit does not appear in search yet, refresh the catalog and try again. You 
 
 ### Manual installation
 
-For manual installation, copy `custom_components/pawfit` from this repository into your Home Assistant configuration's `custom_components` directory. Alternatively, extract the release's `pawfit.zip` **into `custom_components/pawfit/`**. Restart Home Assistant and add the integration.
+For manual installation, copy `custom_components/pawfit_cn` from this repository into your Home Assistant configuration's `custom_components` directory. Alternatively, extract the release's `pawfit.zip` **into `custom_components/pawfit_cn/`**. Restart Home Assistant and add the integration.
 
 If credentials expire, use Home Assistant's reauthentication prompt. Connection failures and unexpected API responses are reported separately from rejected credentials. Only one Pawfit account can be configured.
 
@@ -95,7 +95,7 @@ Use Python 3.14 and an isolated environment:
 python3.14 -m venv .venv
 . .venv/bin/activate
 python -m pip install -r requirements_test.txt
-python -m pytest --cov=custom_components.pawfit --cov-branch --cov-report=term-missing --cov-fail-under=95
+python -m pytest --cov=custom_components.pawfit_cn --cov-branch --cov-report=term-missing --cov-fail-under=95
 ruff check custom_components tests
 ruff format --check custom_components tests
 ```

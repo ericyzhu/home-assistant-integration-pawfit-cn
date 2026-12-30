@@ -22,6 +22,7 @@ async def test_setup_requests(hass, pawfit, setup_entry):
     """Setup: one login, the tracker list, one location fetch, activity per cat."""
     assert pawfit.since(0) == [
         "login",
+        "listpet",
         "listpetinvitee",
         "getlocationcaches",
         "getactivitystatzip",
@@ -30,7 +31,7 @@ async def test_setup_requests(hass, pawfit, setup_entry):
     counter = hass.states.get(
         entity_id(hass, "sensor", f"{setup_entry.entry_id}_api_requests_today")
     )
-    assert counter.state == "5"
+    assert counter.state == "6"
     assert counter.attributes["location_fetches_today"] == 1
     assert hass.states.get(entity_id(hass, "sensor", "11_steps_today")).state == "120"
 
@@ -49,6 +50,7 @@ async def test_steady_state(hass, freezer, pawfit, setup_entry):
     assert max(gaps(loc)) <= 62
     assert pawfit.count("getactivitystatzip") == 6  # 2 cats at 0, 15 and 30 min
     assert pawfit.count("login") == 1
+    assert pawfit.count("listpet") == 1
     assert pawfit.count("listpetinvitee") == 1
 
     counter = hass.states.get(

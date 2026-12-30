@@ -1,0 +1,34 @@
+{
+  "title": "Pawfit",
+  "config": {
+    "step": {
+      "user": {
+        "title": "连接 Pawfit",
+        "description": "使用可以访问项圈的 Pawfit 账号。建议使用单独共享的账号，以免影响手机 App 的登录会话。",
+        "data": {
+          "username": "用户名",
+          "password": "密码"
+        }
+      },
+      "reauth_confirm": {
+        "title": "重新连接 Pawfit",
+        "description": "为同一个 Pawfit 账号输入更新后的凭据。",
+        "data": {
+          "username": "用户名",
+          "password": "密码"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Pawfit 拒绝了这组凭据。",
+      "cannot_connect": "无法连接 Pawfit，请稍后重试。",
+      "invalid_response": "Pawfit 返回了意外的响应。请查看集成日志中的错误类别；不要发布凭据或原始响应。",
+      "wrong_account": "请登录本集成所使用的同一个账号。"
+    },
+    "abort": {
+      "already_configured": "该 Pawfit 账号已配置。",
+      "single_instance_allowed": "只能配置一个 Pawfit 账号。",
+      "reauth_successful": "Pawfit 凭据已更新。"
+    }
+  }
+}

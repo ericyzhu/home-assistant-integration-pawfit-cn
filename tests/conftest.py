@@ -1,17 +1,14 @@
 """Test fixtures: a fake Pawfit API that records every request it receives."""
 
-import base64
-import json
 import re
 import time
-import zlib
 from http import HTTPStatus
 
 import pytest
 
 # Import this repo's custom_components first, so the test harness's own
 # testing_config/custom_components package doesn't shadow it.
-import custom_components.pawfit  # noqa: F401
+import custom_components.pawfit_cn  # noqa: F401
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
@@ -20,14 +17,28 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import (
     AiohttpClientMockResponse,
 )
 
-DOMAIN = "pawfit"
-BASE = "https://pawfitapi.latsen.com/api/v1/"
+DOMAIN = "pawfit_cn"
+BASE = "https://api.mypawfit.cn:9000/api/v1/"
 TRACKERS = {
     "1001": {"name": "Tom", "petId": 11},
     "1002": {"name": "Ginger", "petId": 12},
 }
+# CN listpet: each pet nests its bound tracker.
+PETS = [
+    {
+        "id": 11,
+        "name": "Tom",
+        "tracker": {"id": 1001, "identity": "TOMTRK01", "model": "TR42"},
+    },
+    {
+        "id": 12,
+        "name": "Ginger",
+        "tracker": {"id": 1002, "identity": "GINTRK02", "model": "TR42"},
+    },
+]
 ENDPOINTS = [
     ("login", "post"),
+    ("listpet", "get"),
     ("listpetinvitee", "get"),
     ("getlocationcaches", "get"),
     ("getactivitystatzip", "get"),
@@ -51,6 +62,8 @@ class FakePawfit:
         self.login_number = 0
         self.require_current_token = False
         self.omit_trackers = set()
+        self.shared_pets = []
+        self.shared_only = False
         self.fail_start = set()
         self.fail_stop = set()
         self.fail_activity = False
@@ -93,8 +106,10 @@ class FakePawfit:
                     "data": {"userId": "u1", "sessionId": f"s{self.login_number}"},
                 }
             )
+        if endpoint == "listpet":
+            return ok({"success": True, "data": PETS if not self.shared_only else []})
         if endpoint == "listpetinvitee":
-            return ok({"success": True, "data": TRACKERS})
+            return ok({"success": True, "data": self.shared_pets})
         if endpoint == "getlocationcaches":
             if self.location_hangs:
                 return AiohttpClientMockResponse(method, url, exc=TimeoutError())
@@ -111,8 +126,10 @@ class FakePawfit:
             return ok(
                 {
                     "success": True,
-                    "data": {
-                        tid: {
+                    "data": [
+                        {
+                            "tracker": int(tid),
+                            "model": "TR42",
                             "state": {
                                 "location": {
                                     "latitude": 52.63,
@@ -124,12 +141,11 @@ class FakePawfit:
                                 "power": 80,
                                 "signal": -70,
                             },
-                            "model": "TR3",
                             **self.timers[tid],
                         }
                         for tid in TRACKERS
                         if tid not in self.omit_trackers
-                    },
+                    ],
                 }
             )
         if endpoint == "getactivitystatzip":
@@ -144,12 +160,8 @@ class FakePawfit:
                     ]
                 }
             }
-            packed = (
-                base64.urlsafe_b64encode(zlib.compress(json.dumps(body).encode()))
-                .decode()
-                .rstrip("=")
-            )
-            return AiohttpClientMockResponse(method, url, text=packed)
+            # CN returns plain JSON (the overseas host wraps base64(zlib(json))).
+            return ok(body)
         if endpoint in ("starttracking", "stoptracking"):
             tid = url.query["tracker"]
             if (endpoint == "starttracking" and tid in self.fail_start) or (

@@ -5,8 +5,8 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.exceptions import ConfigEntryNotReady
 
-from custom_components.pawfit import async_setup_entry, async_unload_entry
-from custom_components.pawfit.exceptions import PawfitConnectionError
+from custom_components.pawfit_cn import async_setup_entry, async_unload_entry
+from custom_components.pawfit_cn.exceptions import PawfitConnectionError
 from .conftest import DOMAIN, MockConfigEntry
 
 
@@ -18,7 +18,7 @@ async def test_account_unavailable_can_retry_setup(hass, result):
         client.async_get_trackers.side_effect = result
     else:
         client.async_get_trackers.return_value = result
-    with patch("custom_components.pawfit.PawfitApiClient", return_value=client):
+    with patch("custom_components.pawfit_cn.PawfitApiClient", return_value=client):
         with pytest.raises(ConfigEntryNotReady):
             await async_setup_entry(hass, entry)
     assert not hass.data.get(DOMAIN)
@@ -30,9 +30,9 @@ async def test_platform_failure_shuts_down_coordinator(hass):
     client.async_get_trackers.return_value = [{"tracker_id": "1001"}]
     coordinator = AsyncMock()
     with (
-        patch("custom_components.pawfit.PawfitApiClient", return_value=client),
+        patch("custom_components.pawfit_cn.PawfitApiClient", return_value=client),
         patch(
-            "custom_components.pawfit.PawfitDataUpdateCoordinator",
+            "custom_components.pawfit_cn.PawfitDataUpdateCoordinator",
             return_value=coordinator,
         ),
         patch.object(

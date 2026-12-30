@@ -1,8 +1,10 @@
 # Domain constant for the Pawfit integration
-DOMAIN = "pawfit"
+DOMAIN = "pawfit_cn"
 
-BASE_URL = "https://pawfitapi.latsen.com/api/v1/"
-USER_AGENT = "Pawfit/3 CFNetwork/1390 Darwin/22.0.0"
+# Mainland China backend used by the 珀飞/Pawfit中文版 app (com.latsen.pawfitcn).
+BASE_URL = "https://api.mypawfit.cn:9000/api/v1/"
+# The CN WAF blocks any request that does not look like the Android app's OkHttp client.
+USER_AGENT = "okhttp/5.0.0-alpha.14"
 
 # Rate limiting (fork change). Location is fetched on a fixed 60 s schedule,
 # and requests for an extra refresh (homeassistant.update_entity etc.) are
