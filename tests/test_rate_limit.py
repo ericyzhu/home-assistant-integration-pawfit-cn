@@ -1,9 +1,11 @@
 """The fork's rate limit: one location fetch a minute, whatever happens."""
 
+import asyncio
 from datetime import datetime, timezone
 
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
 from .conftest import DOMAIN, MockConfigEntry, advance
 
@@ -260,3 +262,35 @@ async def test_locate_leaves_find_mode_alone(hass, freezer, pawfit, setup_entry)
     assert pawfit.since(start).count("stoptracking") == 1
     assert pawfit.finding["1001"] is True  # Tom's Find mode still on
     assert hass.states.get(locating).state == "off"
+
+
+async def test_poll_in_flight_does_not_undo_button_press(
+    hass, freezer, pawfit, setup_entry
+):
+    """A fetch that started before a command must not overwrite the command."""
+    button = entity_id(hass, "button", "11_find_mode_button")
+    active = entity_id(hass, "binary_sensor", "11_find_mode_active")
+    gate = asyncio.Event()
+    pawfit.location_gate = gate
+    start = len(pawfit.calls)
+
+    freezer.tick(60)
+    async_fire_time_changed(hass)
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert pawfit.since(start) == ["getlocationcaches"]  # the poll is in flight
+
+    press_task = hass.async_create_task(
+        hass.services.async_call(
+            "button", "press", {"entity_id": button}, blocking=True
+        )
+    )
+    for _ in range(10):
+        await asyncio.sleep(0)
+    assert pawfit.since(start) == ["getlocationcaches"]  # holds for the poll
+
+    gate.set()
+    await press_task
+    await hass.async_block_till_done()
+    assert pawfit.since(start) == ["getlocationcaches", "starttracking"]
+    assert hass.states.get(active).state == "on"

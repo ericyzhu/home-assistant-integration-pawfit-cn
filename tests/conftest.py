@@ -72,6 +72,7 @@ class FakePawfit:
         self.reject_locations = False
         self.fail_next_location_with_403 = False
         self.location_hangs = False  # True: location requests time out
+        self.location_gate = None  # asyncio.Event: hold getlocationcaches replies
         # Each tracker's last position fix (seconds since epoch): old to start with.
         self.fix_times = {tid: 1790000000 for tid in TRACKERS}
         # In Find mode a tracker reports straight away, unless this is False (offline).
@@ -88,6 +89,11 @@ class FakePawfit:
         async def handler(method, url, data):
             self.calls.append((endpoint, time.monotonic(), time.time()))
             self.urls.append((endpoint, str(url)))
+            if endpoint == "getlocationcaches" and self.location_gate is not None:
+                # Snapshot the answer before waiting, like a slow reply.
+                response = self._respond(endpoint, method, url)
+                await self.location_gate.wait()
+                return response
             return self._respond(endpoint, method, url)
 
         return handler
