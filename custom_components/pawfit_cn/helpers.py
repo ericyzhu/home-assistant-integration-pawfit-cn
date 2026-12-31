@@ -3,6 +3,8 @@
 import math
 import time
 
+from .const import MODE_DURATION_SECONDS
+
 
 def battery_code(value):
     if isinstance(value, bool):
@@ -40,7 +42,11 @@ def mode_remaining(timer_ms):
         return 0
     try:
         elapsed = time.time() - float(timer_ms) / 1000
-        return 600 - elapsed if math.isfinite(elapsed) and 0 <= elapsed < 600 else 0
+        return (
+            MODE_DURATION_SECONDS - elapsed
+            if math.isfinite(elapsed) and 0 <= elapsed < MODE_DURATION_SECONDS
+            else 0
+        )
     except (TypeError, ValueError, OverflowError):
         return 0
 

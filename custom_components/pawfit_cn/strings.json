@@ -52,13 +52,13 @@
         "name": "Last Time Seen"
       },
       "find_timer": {
-        "name": "Find Mode Timer"
+        "name": "Find Mode Ends At"
       },
       "light_timer": {
-        "name": "Light Mode Timer"
+        "name": "Light Mode Ends At"
       },
       "alarm_timer": {
-        "name": "Alarm Mode Timer"
+        "name": "Alarm Mode Ends At"
       },
       "steps_today": {
         "name": "Steps Today"

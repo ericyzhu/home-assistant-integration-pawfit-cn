@@ -10,7 +10,8 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from datetime import datetime, timezone
 
-from .const import DOMAIN
+from .const import DOMAIN, MODE_DURATION_SECONDS
+
 from .helpers import battery_level, mode_remaining
 from .device_tracker import fix_time
 
@@ -141,7 +142,7 @@ class PawfitTimestampSensor(SensorEntity):
 
 
 class PawfitTimerSensor(SensorEntity):
-    """Sensor for countdown timers (Find Mode and Light Mode)."""
+    """Sensor for when a Find/Light/Alarm mode ends."""
 
     _attr_should_poll = False
     _attr_has_entity_name = True
@@ -149,11 +150,11 @@ class PawfitTimerSensor(SensorEntity):
     def __init__(self, tracker, coordinator, timer_type, name, icon=None):
         self._tracker = tracker
         self._coordinator = coordinator
-        self._timer_type = timer_type  # 'timer' or 'light_timer'
+        self._timer_type = timer_type  # "find_timer", "light_timer", "alarm_timer"
         self._tracker_id = tracker["tracker_id"]
         self._attr_translation_key = timer_type
         self._attr_unique_id = f"{tracker['petId']}_{timer_type}_countdown"
-        self._attr_native_unit_of_measurement = "s"  # seconds
+        self._attr_device_class = SensorDeviceClass.TIMESTAMP
         self._attr_icon = icon or "mdi:timer"
         self._attr_device_info = {
             "identifiers": {(DOMAIN, str(self._tracker_id))},
@@ -163,24 +164,28 @@ class PawfitTimerSensor(SensorEntity):
             "translation_key": "pawfit_tracker",
         }
 
+    def _mode_start(self):
+        data = (self._coordinator.data or {}).get(str(self._tracker_id), {})
+        return data.get(self._timer_type)
+
     @property
     def native_value(self):
-        data = (self._coordinator.data or {}).get(str(self._tracker_id), {})
-        return int(mode_remaining(data.get(self._timer_type)))
+        """Return when the mode ends; None while the mode is off."""
+        start = self._mode_start()
+        if mode_remaining(start) <= 0:
+            return None
+        return datetime.fromtimestamp(
+            float(start) / 1000 + MODE_DURATION_SECONDS, timezone.utc
+        )
 
     @property
     def extra_state_attributes(self):
         if self._coordinator.data is None:
             return {}
-        remaining = self.native_value
-        attributes = {
-            "time_remaining_formatted": f"{remaining // 60:02d}:{remaining % 60:02d}"
-        }
-        if remaining > 0:
-            attributes["timer_start_timestamp"] = self._coordinator.data.get(
-                str(self._tracker_id), {}
-            ).get(self._timer_type)
-        return attributes
+        start = self._mode_start()
+        if mode_remaining(start) <= 0:
+            return {}
+        return {"timer_start_timestamp": start}
 
     @property
     def available(self):

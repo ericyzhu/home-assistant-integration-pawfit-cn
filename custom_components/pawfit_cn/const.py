@@ -23,6 +23,7 @@ KEEP_LAST_DATA_SECONDS = 15 * 60
 REQUEST_TIMEOUT_SECONDS = 30
 # Locate: Find mode is turned on, then off again for each tracker as soon as
 # it reports a position newer than the press; give up after this long.
+MODE_DURATION_SECONDS = 10 * 60
 LOCATE_TIMEOUT_SECONDS = 3 * 60
 # A position up to this much older than the press still counts (clock skew).
 LOCATE_CLOCK_SLACK_SECONDS = 10

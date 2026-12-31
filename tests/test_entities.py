@@ -1,6 +1,7 @@
 """Invalid hardware payloads must not break entities or expose invalid values."""
 
 import time
+from datetime import datetime
 
 import pytest
 from homeassistant.exceptions import HomeAssistantError
@@ -47,7 +48,7 @@ async def test_missing_entity_data_is_safe(hass, setup_entry):
     assert all(not entity.available for entity in entities)
     assert entities[0].native_value is None
     assert entities[1].native_value is None
-    assert entities[2].native_value == 0
+    assert entities[2].native_value is None
     assert entities[2].extra_state_attributes == {}
     assert entities[3].is_on is None
     device = PawfitDeviceTracker(tracker, coordinator)
@@ -123,3 +124,14 @@ def test_entity_names_are_translated_in_every_language_file():
         chinese["entity"]["sensor"]["api_requests_today"]["name"]
         == "Pawfit API 今日请求次数"
     )
+
+
+async def test_mode_timer_sensor_reports_end_time(hass, freezer, pawfit, setup_entry):
+    sensor = entity_id(hass, "sensor", "11_find_timer_countdown")
+    assert hass.states.get(sensor).state == "unknown"
+    button = entity_id(hass, "button", "11_find_mode_button")
+    await press(hass, button)
+    state = hass.states.get(sensor)
+    ends = datetime.fromisoformat(state.state)
+    assert abs(ends.timestamp() - (time.time() + 600)) < 5
+    assert state.attributes["timer_start_timestamp"] == int(time.time() * 1000)

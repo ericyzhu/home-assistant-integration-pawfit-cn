@@ -52,13 +52,13 @@
         "name": "最后上报时间"
       },
       "find_timer": {
-        "name": "紧跟倒计时"
+        "name": "紧跟结束时间"
       },
       "light_timer": {
-        "name": "灯倒计时"
+        "name": "灯光结束时间"
       },
       "alarm_timer": {
-        "name": "响铃倒计时"
+        "name": "响铃结束时间"
       },
       "steps_today": {
         "name": "今日步数"
@@ -70,7 +70,7 @@
         "name": "今日活动时长"
       },
       "api_requests_today": {
-        "name": "Pawfit API 今日请求计数"
+        "name": "Pawfit API 今日请求次数"
       }
     },
     "binary_sensor": {
@@ -81,7 +81,7 @@
         "name": "紧跟"
       },
       "light_mode": {
-        "name": "灯"
+        "name": "灯光"
       },
       "alarm_mode": {
         "name": "响铃"
@@ -95,7 +95,7 @@
         "name": "紧跟"
       },
       "light_mode": {
-        "name": "灯"
+        "name": "灯光"
       },
       "alarm_mode": {
         "name": "响铃"
