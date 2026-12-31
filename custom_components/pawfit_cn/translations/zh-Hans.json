@@ -90,7 +90,7 @@
         "name": "Pawfit 定位中"
       }
     },
-    "button": {
+    "switch": {
       "find_mode": {
         "name": "紧跟"
       },
@@ -99,7 +99,9 @@
       },
       "alarm_mode": {
         "name": "响铃"
-      },
+      }
+    },
+    "button": {
       "locate": {
         "name": "Pawfit 定位"
       }

@@ -16,7 +16,7 @@ from custom_components.pawfit_cn.helpers import (
 )
 from custom_components.pawfit_cn.pawfit_api import calculate_api_sign
 from .conftest import MockConfigEntry, advance
-from .test_rate_limit import entity_id, locate_entities, press
+from .test_rate_limit import entity_id, locate_entities, press, set_mode
 
 
 async def test_shared_pet_model_is_backfilled_from_location(hass, pawfit):
@@ -156,7 +156,7 @@ async def test_locate_timeout_is_independent_of_polling(
 async def test_unload_stops_only_locate_owned_find_modes(
     hass, freezer, pawfit, setup_entry
 ):
-    await press(hass, entity_id(hass, "button", "11_find_mode_button"))
+    await set_mode(hass, entity_id(hass, "switch", "11_find_mode_switch"), True)
     await press(hass, locate_entities(hass, setup_entry)[0])
     assert await hass.config_entries.async_unload(setup_entry.entry_id)
     assert pawfit.finding["1001"] and not pawfit.finding["1002"]
@@ -169,7 +169,8 @@ async def test_manual_find_control_takes_ownership_during_locate(
     hass, freezer, pawfit, setup_entry
 ):
     await press(hass, locate_entities(hass, setup_entry)[0])
-    await press(hass, entity_id(hass, "button", "11_find_mode_button"))
+    # Locate turned Find on for both trackers; the owner stops Tom's by hand.
+    await set_mode(hass, entity_id(hass, "switch", "11_find_mode_switch"), False)
     assert not pawfit.finding["1001"]
     await advance(hass, freezer, 61)
     assert (
@@ -278,7 +279,9 @@ async def test_command_connection_error_preserves_local_state(
         side_effect=TimeoutError("private"),
     ):
         with pytest.raises(HomeAssistantError, match="could not be delivered"):
-            await press(hass, entity_id(hass, "button", "11_light_mode_button"))
+            await set_mode(
+                hass, entity_id(hass, "switch", "11_light_mode_switch"), True
+            )
     assert (
         hass.states.get(entity_id(hass, "binary_sensor", "11_light_mode_active")).state
         == "off"

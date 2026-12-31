@@ -90,7 +90,7 @@
         "name": "Pawfit Locating"
       }
     },
-    "button": {
+    "switch": {
       "find_mode": {
         "name": "Find Mode"
       },
@@ -99,7 +99,9 @@
       },
       "alarm_mode": {
         "name": "Alarm Mode"
-      },
+      }
+    },
+    "button": {
       "locate": {
         "name": "Pawfit Locate"
       }

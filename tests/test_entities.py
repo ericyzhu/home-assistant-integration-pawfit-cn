@@ -15,7 +15,7 @@ from custom_components.pawfit_cn.sensor import (
 )
 from custom_components.pawfit_cn.binary_sensor import PawfitChargingSensor
 from .conftest import advance
-from .test_rate_limit import entity_id, press, locate_entities
+from .test_rate_limit import entity_id, press, locate_entities, set_mode
 
 
 @pytest.mark.parametrize(
@@ -59,19 +59,21 @@ async def test_missing_entity_data_is_safe(hass, setup_entry):
 
 
 @pytest.mark.parametrize("mode", ["find", "light", "alarm"])
-async def test_controls_toggle_and_rejected_command_does_not_change_state(
+async def test_controls_switch_and_rejected_command_does_not_change_state(
     hass, pawfit, setup_entry, mode
 ):
-    button = entity_id(hass, "button", f"11_{mode}_mode_button")
+    switch = entity_id(hass, "switch", f"11_{mode}_mode_switch")
     sensor = entity_id(hass, "binary_sensor", f"11_{mode}_mode_active")
-    await press(hass, button)
+    await set_mode(hass, switch, True)
+    assert hass.states.get(switch).state == "on"
     assert hass.states.get(sensor).state == "on"
     pawfit.fail_stop.add("1001")
     with pytest.raises(HomeAssistantError, match="rejected"):
-        await press(hass, button)
+        await set_mode(hass, switch, False)
     assert hass.states.get(sensor).state == "on"
     pawfit.fail_stop.clear()
-    await press(hass, button)
+    await set_mode(hass, switch, False)
+    assert hass.states.get(switch).state == "off"
     assert hass.states.get(sensor).state == "off"
 
 
@@ -117,9 +119,9 @@ def test_entity_names_are_translated_in_every_language_file():
         assert all(v["name"] for v in chinese["entity"][platform].values())
     assert chinese["entity"]["button"]["locate"]["name"] == "Pawfit 定位"
     assert chinese["entity"]["binary_sensor"]["locating"]["name"] == "Pawfit 定位中"
-    assert chinese["entity"]["button"]["find_mode"]["name"] == "紧跟"
-    assert chinese["entity"]["button"]["light_mode"]["name"] == "灯"
-    assert chinese["entity"]["button"]["alarm_mode"]["name"] == "响铃"
+    assert chinese["entity"]["switch"]["find_mode"]["name"] == "紧跟"
+    assert chinese["entity"]["switch"]["light_mode"]["name"] == "灯"
+    assert chinese["entity"]["switch"]["alarm_mode"]["name"] == "响铃"
     assert (
         chinese["entity"]["sensor"]["api_requests_today"]["name"]
         == "Pawfit API 今日请求次数"
@@ -129,8 +131,8 @@ def test_entity_names_are_translated_in_every_language_file():
 async def test_mode_timer_sensor_reports_end_time(hass, freezer, pawfit, setup_entry):
     sensor = entity_id(hass, "sensor", "11_find_timer_countdown")
     assert hass.states.get(sensor).state == "unknown"
-    button = entity_id(hass, "button", "11_find_mode_button")
-    await press(hass, button)
+    switch = entity_id(hass, "switch", "11_find_mode_switch")
+    await set_mode(hass, switch, True)
     state = hass.states.get(sensor)
     ends = datetime.fromisoformat(state.state)
     assert abs(ends.timestamp() - (time.time() + 600)) < 5

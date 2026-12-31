@@ -85,27 +85,24 @@ async def test_update_entity_spam(hass, freezer, pawfit, setup_entry):
     assert max(gaps(loc)) <= 61
 
 
-async def test_find_button(hass, freezer, pawfit, setup_entry):
-    """A button press is one command request: no extra fetch, no 1 s polling."""
-    button = entity_id(hass, "button", "11_find_mode_button")
+async def test_find_switch(hass, freezer, pawfit, setup_entry):
+    """Turning a mode on is one command request: no extra fetch, no 1 s polling."""
+    switch = entity_id(hass, "switch", "11_find_mode_switch")
     active = entity_id(hass, "binary_sensor", "11_find_mode_active")
     assert hass.states.get(active).state == "off"
 
     start = len(pawfit.calls)
-    await hass.services.async_call(
-        "button", "press", {"entity_id": button}, blocking=True
-    )
-    await hass.async_block_till_done()
+    await set_mode(hass, switch, True)
     assert pawfit.since(start) == ["starttracking"]
     assert hass.states.get(active).state == "on"  # shown at once, from the local timer
+
+    await set_mode(hass, switch, True)  # already on: no second start
+    assert pawfit.since(start) == ["starttracking"]
 
     await advance(hass, freezer, 30)
     assert pawfit.since(start) == ["starttracking"]  # nothing else inside the minute
 
-    await hass.services.async_call(
-        "button", "press", {"entity_id": button}, blocking=True
-    )
-    await hass.async_block_till_done()
+    await set_mode(hass, switch, False)
     assert pawfit.since(start) == ["starttracking", "stoptracking"]
     assert hass.states.get(active).state == "off"
 
@@ -202,6 +199,13 @@ async def press(hass, button):
     await hass.async_block_till_done()
 
 
+async def set_mode(hass, entity, on):
+    await hass.services.async_call(
+        "switch", "turn_on" if on else "turn_off", {"entity_id": entity}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
 async def test_locate(hass, freezer, pawfit, setup_entry):
     """Locate: Find on for both, off again for each as soon as it reports."""
     button, locating = locate_entities(hass, setup_entry)
@@ -254,7 +258,7 @@ async def test_locate_times_out(hass, freezer, pawfit, setup_entry):
 async def test_locate_leaves_find_mode_alone(hass, freezer, pawfit, setup_entry):
     """A tracker already in Find mode isn't started or stopped by Locate."""
     button, locating = locate_entities(hass, setup_entry)
-    await press(hass, entity_id(hass, "button", "11_find_mode_button"))  # Tom
+    await set_mode(hass, entity_id(hass, "switch", "11_find_mode_switch"), True)  # Tom
     start = len(pawfit.calls)
     await press(hass, button)
     assert pawfit.since(start) == ["starttracking"]  # Ginger only
@@ -264,11 +268,11 @@ async def test_locate_leaves_find_mode_alone(hass, freezer, pawfit, setup_entry)
     assert hass.states.get(locating).state == "off"
 
 
-async def test_poll_in_flight_does_not_undo_button_press(
+async def test_poll_in_flight_does_not_undo_switch_on(
     hass, freezer, pawfit, setup_entry
 ):
     """A fetch that started before a command must not overwrite the command."""
-    button = entity_id(hass, "button", "11_find_mode_button")
+    switch = entity_id(hass, "switch", "11_find_mode_switch")
     active = entity_id(hass, "binary_sensor", "11_find_mode_active")
     gate = asyncio.Event()
     pawfit.location_gate = gate
@@ -282,7 +286,7 @@ async def test_poll_in_flight_does_not_undo_button_press(
 
     press_task = hass.async_create_task(
         hass.services.async_call(
-            "button", "press", {"entity_id": button}, blocking=True
+            "switch", "turn_on", {"entity_id": switch}, blocking=True
         )
     )
     for _ in range(10):

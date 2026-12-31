@@ -80,7 +80,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Forward the config entry setup to multiple platforms
     try:
         await hass.config_entries.async_forward_entry_setups(
-            entry, ["device_tracker", "binary_sensor", "sensor", "button"]
+            entry, ["device_tracker", "binary_sensor", "sensor", "switch", "button"]
         )
     except Exception:
         await coordinator.async_shutdown()
@@ -92,7 +92,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload a config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(
-        entry, ["device_tracker", "binary_sensor", "sensor", "button"]
+        entry, ["device_tracker", "binary_sensor", "sensor", "switch", "button"]
     )
     if unload_ok:
         coordinator = hass.data[DOMAIN].pop(entry.entry_id)

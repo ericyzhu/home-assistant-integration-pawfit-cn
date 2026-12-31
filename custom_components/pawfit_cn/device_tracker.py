@@ -166,16 +166,18 @@ class PawfitDataUpdateCoordinator(DataUpdateCoordinator):
     def tracker_available(self, tracker_id):
         return self.last_update_success and str(tracker_id) in (self.data or {})
 
-    async def async_toggle_mode(self, tracker_id, mode):
-        """Serialize user controls with Locate; user changes take ownership."""
+    async def async_set_mode(self, tracker_id, mode, turn_on):
+        """Turn a Find/Light/Alarm mode on or off; no-op if already there."""
         async with self._command_lock:
             tid = str(tracker_id)
             if not self.tracker_available(tid):
                 raise HomeAssistantError("Tracker data is unavailable")
             key = mode + "_timer"
             active = _mode_active(self.data[tid].get(key))
+            if active == turn_on:
+                return
             method = getattr(
-                self.client, f"async_{'stop' if active else 'start'}_{mode}_mode"
+                self.client, f"async_{'start' if turn_on else 'stop'}_{mode}_mode"
             )
             try:
                 success = await method(tid)
@@ -186,7 +188,7 @@ class PawfitDataUpdateCoordinator(DataUpdateCoordinator):
             if not success:
                 raise HomeAssistantError("Pawfit rejected the command")
             self.async_set_mode_timer(
-                tid, key, 0 if active else int(time.time() * 1000)
+                tid, key, int(time.time() * 1000) if turn_on else 0
             )
             if mode == "find":
                 self._cleanup_pending.discard(tid)
