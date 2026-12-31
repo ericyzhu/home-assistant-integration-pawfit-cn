@@ -275,7 +275,10 @@ class DawarichSyncManager:
             now = dt_util.utcnow()
             try:
                 if not self._state.get("backfill_done"):
-                    if not await self._async_backfill(cfg, now):
+                    # A failed backfill chunk must not block the live window:
+                    # the cursor resumes on the next tick.
+                    await self._async_backfill(cfg, now)
+                    if self._stopped:
                         return
                 start = now - timedelta(seconds=DAWARICH_AUTO_WINDOW_SECONDS)
                 last = self._state.get("last_success")

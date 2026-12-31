@@ -19,6 +19,7 @@ from .pawfit_api import PawfitApiClient
 from .device_tracker import PawfitDataUpdateCoordinator
 from .dawarich import DawarichSyncManager
 from .const import (
+    DAWARICH_MANAGERS,
     DAWARICH_MAX_RANGE_SECONDS,
     DOMAIN,
     SERVICE_SYNC_DAWARICH,
@@ -29,7 +30,6 @@ from .exceptions import PawfitAuthenticationError, PawfitError
 _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-DAWARICH_MANAGERS = f"{DOMAIN}_dawarich_managers"
 SERVICE_SYNC_DAWARICH_SCHEMA = vol.Schema(
     {
         vol.Optional("start"): cv.datetime,
@@ -131,19 +131,23 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Store coordinator in hass.data for platforms to use
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
+    # Create the sync manager before platforms so entities can see it.
+    manager = DawarichSyncManager(hass, entry, coordinator)
+    hass.data.setdefault(DAWARICH_MANAGERS, {})[entry.entry_id] = manager
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+
     # Forward the config entry setup to multiple platforms
     try:
         await hass.config_entries.async_forward_entry_setups(
             entry, ["device_tracker", "binary_sensor", "sensor", "switch", "button"]
         )
     except Exception:
+        (hass.data.get(DAWARICH_MANAGERS) or {}).pop(entry.entry_id, None)
+        await manager.async_shutdown()
         await coordinator.async_shutdown()
         hass.data[DOMAIN].pop(entry.entry_id, None)
         raise
 
-    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
-    manager = DawarichSyncManager(hass, entry, coordinator)
-    hass.data.setdefault(DAWARICH_MANAGERS, {})[entry.entry_id] = manager
     await manager.async_start()
     return True
 

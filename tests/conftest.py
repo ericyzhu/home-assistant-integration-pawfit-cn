@@ -1,7 +1,10 @@
 """Test fixtures: a fake Pawfit API that records every request it receives."""
 
+import base64
+import json
 import re
 import time
+import zlib
 from http import HTTPStatus
 
 import pytest
@@ -201,15 +204,18 @@ class FakePawfit:
                     and start <= point["updateTime"] <= end
                 )
             ]
-            return ok(
-                {
-                    "success": True,
-                    "data": {
-                        "tracker": int(tid) if tid else None,
-                        "coordinates": points,
-                    },
-                }
-            )
+            # The CN backend returns the zip endpoints as base64(zlib(json)).
+            payload = {
+                "success": True,
+                "data": {
+                    "tracker": int(tid) if tid else None,
+                    "coordinates": points,
+                },
+            }
+            packed = base64.urlsafe_b64encode(
+                zlib.compress(json.dumps(payload).encode())
+            ).decode()
+            return AiohttpClientMockResponse(method, url, text=packed)
         if endpoint in ("starttracking", "stoptracking"):
             tid = url.query["tracker"]
             if (endpoint == "starttracking" and tid in self.fail_start) or (

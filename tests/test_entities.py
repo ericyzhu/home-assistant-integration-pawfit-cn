@@ -118,6 +118,7 @@ def test_entity_names_are_translated_in_every_language_file():
         assert set(keys) == set(chinese["entity"][platform])
         assert all(v["name"] for v in chinese["entity"][platform].values())
     assert chinese["entity"]["button"]["locate"]["name"] == "Pawfit 定位"
+    assert chinese["entity"]["button"]["sync_dawarich"]["name"] == "同步到 Dawarich"
     assert chinese["entity"]["binary_sensor"]["locating"]["name"] == "Pawfit 定位中"
     assert chinese["entity"]["switch"]["find_mode"]["name"] == "紧跟"
     assert chinese["entity"]["switch"]["light_mode"]["name"] == "灯光"

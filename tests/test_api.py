@@ -435,6 +435,43 @@ async def test_get_coordinates_rejects_bad_payloads(api, payload):
         await api.async_get_coordinates("1001", 1000, 2000, sign="PET-SIGN")
 
 
+async def test_get_coordinates_decodes_zipped_body(api):
+    import base64
+    import zlib
+
+    body = {
+        "success": True,
+        "data": {
+            "coordinates": [
+                {
+                    "latitude": 22.51307054734342,
+                    "longitude": 113.9316037334092,
+                    "accuracy": 10.1,
+                    "updateTime": 1798700000123,
+                    "id": 9,
+                }
+            ]
+        },
+    }
+    packed = base64.urlsafe_b64encode(zlib.compress(json.dumps(body).encode())).decode()
+    api._session.request.return_value = response(text=packed)
+    points = await api.async_get_coordinates("1001", 1000, 2000, sign="PET-SIGN")
+    assert len(points) == 1
+    assert points[0]["update_time_ms"] == 1798700000123
+
+
+async def test_get_coordinates_rejects_zipped_non_object(api):
+    import base64
+    import zlib
+
+    packed = base64.urlsafe_b64encode(
+        zlib.compress(json.dumps([{"lat": 1}]).encode())
+    ).decode()
+    api._session.request.return_value = response(text=packed)
+    with pytest.raises(PawfitInvalidResponseError):
+        await api.async_get_coordinates("1001", 1000, 2000, sign="PET-SIGN")
+
+
 async def test_shared_account_reads_trackers_from_listpetinvitee(api):
     """A non-owner account: listpet is empty, listpetinvitee carries the pet."""
     api._session.request.side_effect = [

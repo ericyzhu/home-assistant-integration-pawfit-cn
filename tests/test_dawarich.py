@@ -646,3 +646,39 @@ async def test_options_flow_invalid_response(hass, aioclient_mock):
         {CONF_DAWARICH_URL: DAWARICH_URL, CONF_DAWARICH_API_KEY: "k"},
     )
     assert result["errors"] == {"base": "invalid_response"}
+
+
+async def _sync_button_entity_id(hass):
+    from homeassistant.helpers import entity_registry as er
+
+    registry = er.async_get(hass)
+    entries = [
+        entry
+        for entry in registry.entities.values()
+        if entry.platform == DOMAIN and entry.unique_id.endswith("_sync_dawarich")
+    ]
+    assert len(entries) == 1
+    return entries[0].entity_id
+
+
+async def test_sync_button_unavailable_when_not_configured(hass, setup_entry):
+    entity_id = await _sync_button_entity_id(hass)
+    assert hass.states.get(entity_id).state == "unavailable"
+
+
+async def test_sync_button_runs_manual_sync(hass, freezer, pawfit, aioclient_mock):
+    now_ms = int(time.time() * 1000)
+    pawfit.zip_points["1001"] = [sample_point(now_ms - 60_000)]
+    entry = await setup_with_dawarich(hass, pawfit, aioclient_mock)
+    entity_id = await _sync_button_entity_id(hass)
+    state = hass.states.get(entity_id)
+    assert state.state != "unavailable"
+    pawfit.coordinate_queries.clear()
+    aioclient_mock.mock_calls.clear()
+    await hass.services.async_call(
+        "button", "press", {"entity_id": entity_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert [q for q in pawfit.coordinate_queries if q["tracker"] == "1001"]
+    assert posted_locations(aioclient_mock)
+    assert entry.entry_id in hass.data[DAWARICH_MANAGERS]

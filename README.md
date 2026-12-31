@@ -95,8 +95,9 @@ Locating 传感器给出 `waiting_for`、`last_result` 和 `cleanup_pending`。�
 - 首次设置成功后会自动回填**最近 7 天**（Pawfit 最多只提供最近 7 天），按 24 小时分块拉取，失败时从断点续传。
 - 之后每 **15 分钟**同步**最近 1 小时**的窗口。窗口重叠没有问题：Dawarich 按 `(经度, 纬度, 时间戳, 用户)`
   去重，重复导入不会产生重复点。
-- 手动同步服务 `pawfit_cn.sync_dawarich`，可选 `start` / `end`（日期时间），范围不早于 7 天前、不超过 7 天；
-  都不填时默认同步最近 7 天。返回 `trackers`、`fetched`、`pushed` 计数。
+- 手动同步：设备页上的 **同步到 Dawarich** 按钮会立即同步最近 7 天（未配置 Dawarich 时该按钮不可用）；
+  也可以在 **开发者工具 → 动作** 调用服务 `pawfit_cn.sync_dawarich`，可选 `start` / `end`（日期时间），
+  范围不早于 7 天前、不超过 7 天，都不填时默认同步最近 7 天。服务返回 `trackers`、`fetched`、`pushed` 计数。
 - 坐标在推送前会从 GCJ-02 转为 WGS-84；`device_id` 为 `pawfit-cn-<trackerId>`，`horizontal_accuracy` 取
   Pawfit 的 `accuracy`。Dawarich 没有设备层，点位归属于与 API Key 对应的 Dawarich 账号，仅按 `tracker_id`
   区分轨迹。

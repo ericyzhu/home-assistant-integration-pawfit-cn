@@ -104,6 +104,9 @@
     "button": {
       "locate": {
         "name": "Pawfit 定位"
+      },
+      "sync_dawarich": {
+        "name": "同步到 Dawarich"
       }
     }
   },

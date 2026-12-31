@@ -489,7 +489,26 @@ class PawfitApiClient:
             diagnostic_stage="account_data",
         )
         try:
-            data = await self._decode_response(response, "account_data")
+            text = await self._read_text(response)
+            try:
+                data = self._decode_json(text)
+            except PawfitInvalidResponseError:
+                # The zip endpoints may return base64(zlib(json)) like
+                # getactivitystatzip; accept both shapes.
+                try:
+                    data = self._decode_activity_body(text)
+                except PawfitInvalidResponseError:
+                    self._log_response(
+                        "account_data", "invalid_response", response.status
+                    )
+                    raise
+                if not isinstance(data, dict):
+                    self._log_response(
+                        "account_data", "invalid_response", response.status
+                    )
+                    raise PawfitInvalidResponseError(
+                        "Pawfit returned invalid track data"
+                    )
             if data.get("success") is not True:
                 self._log_response("account_data", "rejected", response.status, data)
                 raise PawfitApiError("Pawfit reported an unsuccessful request")
