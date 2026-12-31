@@ -111,6 +111,51 @@ async def test_find_switch(hass, freezer, pawfit, setup_entry):
     assert hass.states.get(active).state == "off"  # Pawfit agrees
 
 
+async def test_mode_stop_is_sent_at_exactly_600_seconds(
+    hass, freezer, pawfit, setup_entry
+):
+    """At 600.0 s after the mode started, stoptracking goes out on its own."""
+    switch = entity_id(hass, "switch", "11_find_mode_switch")
+    active = entity_id(hass, "binary_sensor", "11_find_mode_active")
+    await set_mode(hass, switch, True)
+    start = len(pawfit.calls)
+    await advance(hass, freezer, 599)
+    assert "stoptracking" not in pawfit.since(start)
+    assert hass.states.get(active).state == "on"
+    await advance(hass, freezer, 1)
+    assert pawfit.since(start).count("stoptracking") == 1
+    assert hass.states.get(active).state == "off"
+
+
+async def test_manual_stop_cancels_scheduled_stop(hass, freezer, pawfit, setup_entry):
+    """Turning the switch off early cancels the stop scheduled for 600 s."""
+    switch = entity_id(hass, "switch", "11_find_mode_switch")
+    await set_mode(hass, switch, True)
+    start = len(pawfit.calls)
+    await advance(hass, freezer, 300)
+    await set_mode(hass, switch, False)
+    assert pawfit.since(start).count("stoptracking") == 1
+    await advance(hass, freezer, 400)
+    assert pawfit.since(start).count("stoptracking") == 1
+
+
+async def test_restarting_a_mode_reschedules_its_stop(
+    hass, freezer, pawfit, setup_entry
+):
+    """Off then on again replaces the pending stop with a fresh 600 s one."""
+    switch = entity_id(hass, "switch", "11_find_mode_switch")
+    await set_mode(hass, switch, True)
+    start = len(pawfit.calls)
+    await advance(hass, freezer, 400)
+    await set_mode(hass, switch, False)
+    await set_mode(hass, switch, True)
+    assert pawfit.since(start).count("stoptracking") == 1
+    await advance(hass, freezer, 200)  # the first start's 600 s mark
+    assert pawfit.since(start).count("stoptracking") == 1
+    await advance(hass, freezer, 400)  # the restarted mode's 600 s mark
+    assert pawfit.since(start).count("stoptracking") == 2
+
+
 async def test_reauth_is_counted(hass, freezer, pawfit, setup_entry):
     """An expired session costs a login and one retry, and both are counted."""
     pawfit.fail_next_location_with_403 = True

@@ -25,6 +25,9 @@ from .const import (
 )
 
 
+MODES = ("find", "light", "alarm")
+
+
 def _mode_active(timer_ms):
     return mode_remaining(timer_ms) > 0
 
@@ -110,6 +113,9 @@ class PawfitDataUpdateCoordinator(DataUpdateCoordinator):
         self._cleanup_attempts = {}
         self._locate_cancel = None
         self._locate_timeout_task = None
+        # (str(tracker_id), mode) -> (cancel_callback, timer_ms) for the
+        # stoptracking request scheduled at the end of the 10-minute window.
+        self._mode_stop_cancels = {}
         self._command_lock = asyncio.Lock()
         self._tracker_success = {}
         self.locate_last_result = None
@@ -151,7 +157,75 @@ class PawfitDataUpdateCoordinator(DataUpdateCoordinator):
         if tracker_data is None:
             return
         tracker_data[key] = value
+        self._resync_mode_stop_timers()
         self.async_update_listeners()
+
+    @callback
+    def _resync_mode_stop_timers(self, data=None) -> None:
+        """Schedule one stoptracking per active mode, at its exact end.
+
+        User decision (CN app has no clock-sync endpoint and trusts the phone
+        clock too): the stop request goes out 600.0 s after the server's
+        timer start, on the local clock, with no extra slack.
+        """
+        data = self.data if data is None else data
+        keep = set()
+        for tracker_id in self.tracker_ids:
+            tid = str(tracker_id)
+            tracker_data = (data or {}).get(tid) or {}
+            for mode in MODES:
+                timer = tracker_data.get(mode + "_timer")
+                key = (tid, mode)
+                scheduled = self._mode_stop_cancels.get(key)
+                if mode_remaining(timer) > 0:
+                    if scheduled is not None and scheduled[1] == timer:
+                        keep.add(key)
+                        continue
+                    if scheduled is not None:
+                        scheduled[0]()
+                    self._mode_stop_cancels[key] = (
+                        self._schedule_mode_stop(tid, mode, timer),
+                        timer,
+                    )
+                    keep.add(key)
+                elif scheduled is not None and timer and scheduled[1] == timer:
+                    # The end is due right now; a poll landing between the
+                    # deadline and the loop running the callback must not
+                    # drop the stop request.
+                    keep.add(key)
+        for key, (cancel, _) in list(self._mode_stop_cancels.items()):
+            if key not in keep:
+                cancel()
+                self._mode_stop_cancels.pop(key)
+
+    def _schedule_mode_stop(self, tid, mode, timer):
+        @callback
+        def _fire(_now):
+            self._mode_stop_cancels.pop((tid, mode), None)
+            if ((self.data or {}).get(tid) or {}).get(mode + "_timer") != timer:
+                return  # restarted or turned off in the meantime
+            self.hass.async_create_task(self._async_stop_expired_mode(tid, mode, timer))
+
+        return async_call_later(self.hass, mode_remaining(timer), _fire)
+
+    async def _async_stop_expired_mode(self, tid, mode, timer) -> None:
+        """Send stoptracking when a mode reaches its 600 s end."""
+        key = mode + "_timer"
+        async with self._command_lock:
+            if not self.tracker_available(tid):
+                return
+            if self.data[tid].get(key) != timer:
+                return
+            try:
+                stopped = await getattr(self.client, f"async_stop_{mode}_mode")(tid)
+            except Exception:
+                stopped = False
+            if stopped:
+                self.async_set_mode_timer(tid, key, 0)
+            else:
+                self.logger.warning(
+                    "Pawfit %s stop at expiry was rejected for %s", mode, tid
+                )
 
     def tracker_name(self, tracker_id) -> str:
         for t in self.trackers:
@@ -235,6 +309,7 @@ class PawfitDataUpdateCoordinator(DataUpdateCoordinator):
                 self._locate_pending[tid] = True
                 if self.data and tid in self.data:
                     self.data[tid]["find_timer"] = int(time.time() * 1000)
+            self._resync_mode_stop_timers()
             if not self._locate_pending:
                 self._finish_locate()
                 self.async_update_listeners()
@@ -253,6 +328,7 @@ class PawfitDataUpdateCoordinator(DataUpdateCoordinator):
 
     async def _async_locate_timeout(self):
         await self._async_check_locate(self.data, force_timeout=True)
+        self._resync_mode_stop_timers()
         self.async_update_listeners()
 
     async def _async_check_locate(self, location_data, force_timeout=False):
@@ -325,6 +401,9 @@ class PawfitDataUpdateCoordinator(DataUpdateCoordinator):
         self.locate_last_finished = dt_util.utcnow()
 
     async def async_shutdown(self):
+        for cancel, _ in self._mode_stop_cancels.values():
+            cancel()
+        self._mode_stop_cancels.clear()
         if self._locate_cancel:
             self._locate_cancel()
             self._locate_cancel = None
@@ -452,6 +531,7 @@ class PawfitDataUpdateCoordinator(DataUpdateCoordinator):
                     )
 
             await self._async_check_locate_locked(location_data)
+            self._resync_mode_stop_timers(location_data)
             return location_data
 
     async def _async_update_activity(self, now) -> None:
@@ -502,7 +582,7 @@ class PawfitDeviceTracker(TrackerEntity):
             "identifiers": {(DOMAIN, str(self._tracker_id))},
             "name": tracker["name"],
             "model": tracker.get("model", "Unknown"),
-            "manufacturer": "Pawfit",
+            "manufacturer": "PawFit",
             "translation_key": "pawfit_tracker",
         }
         self._attr_latitude = None
