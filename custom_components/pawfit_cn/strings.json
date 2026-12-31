@@ -106,5 +106,40 @@
         "name": "Pawfit Locate"
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Dawarich sync",
+        "description": "Export Pawfit track points to a self-hosted Dawarich instance. Leave both fields empty to disable syncing.",
+        "data": {
+          "dawarich_url": "Dawarich URL",
+          "dawarich_api_key": "Dawarich API key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Dawarich rejected this API key.",
+      "cannot_connect": "Cannot connect to Dawarich. Check the URL and try again.",
+      "invalid_response": "Dawarich returned an unexpected response.",
+      "invalid_url": "Enter a full URL starting with http:// or https://.",
+      "incomplete": "Enter both the URL and the API key, or leave both empty to disable syncing."
+    }
+  },
+  "services": {
+    "sync_dawarich": {
+      "name": "Sync track to Dawarich",
+      "description": "Fetch Pawfit track points and push them to Dawarich. Covers at most the last 7 days.",
+      "fields": {
+        "start": {
+          "name": "Start",
+          "description": "Start of the time range (defaults to 7 days before the end)."
+        },
+        "end": {
+          "name": "End",
+          "description": "End of the time range (defaults to now)."
+        }
+      }
+    }
   }
 }

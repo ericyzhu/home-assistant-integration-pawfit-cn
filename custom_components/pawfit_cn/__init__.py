@@ -1,23 +1,77 @@
 """The Pawfit integration."""
 
 import logging
+from datetime import timedelta
 
+import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.core import HomeAssistant, SupportsResponse
+from homeassistant.exceptions import (
+    ConfigEntryAuthFailed,
+    ConfigEntryNotReady,
+    HomeAssistantError,
+)
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
 from .pawfit_api import PawfitApiClient
 from .device_tracker import PawfitDataUpdateCoordinator
-from .const import DOMAIN
+from .dawarich import DawarichSyncManager
+from .const import (
+    DAWARICH_MAX_RANGE_SECONDS,
+    DOMAIN,
+    SERVICE_SYNC_DAWARICH,
+)
 from .exceptions import PawfitAuthenticationError, PawfitError
 
 
 _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+DAWARICH_MANAGERS = f"{DOMAIN}_dawarich_managers"
+SERVICE_SYNC_DAWARICH_SCHEMA = vol.Schema(
+    {
+        vol.Optional("start"): cv.datetime,
+        vol.Optional("end"): cv.datetime,
+    }
+)
+
+
+async def _async_handle_sync_dawarich(call):
+    """Sync an explicit (at most 7-day) range to Dawarich."""
+    managers = call.hass.data.get(DAWARICH_MANAGERS) or {}
+    manager = next((m for m in managers.values() if m.config is not None), None)
+    if manager is None:
+        raise HomeAssistantError("Dawarich sync is not configured")
+    now = dt_util.utcnow()
+    end = call.data.get("end") or now
+    start = call.data.get("start") or (
+        end - timedelta(seconds=DAWARICH_MAX_RANGE_SECONDS)
+    )
+    if start.tzinfo is None:
+        start = start.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+    if end.tzinfo is None:
+        end = end.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+    start = dt_util.as_utc(start)
+    end = dt_util.as_utc(end)
+    if end > now:
+        end = now
+    if start >= end:
+        raise HomeAssistantError("Start time must be before end time")
+    if start < now - timedelta(seconds=DAWARICH_MAX_RANGE_SECONDS):
+        raise HomeAssistantError(
+            "Dawarich only provides track data for the last 7 days"
+        )
+    result = await manager.async_manual_sync(start, end)
+    if getattr(call, "return_response", False):
+        return result
+    return None
+
+
+async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload the entry when its options (e.g. Dawarich settings) change."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -86,6 +140,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await coordinator.async_shutdown()
         hass.data[DOMAIN].pop(entry.entry_id, None)
         raise
+
+    entry.async_on_unload(entry.add_update_listener(_async_update_listener))
+    manager = DawarichSyncManager(hass, entry, coordinator)
+    hass.data.setdefault(DAWARICH_MANAGERS, {})[entry.entry_id] = manager
+    await manager.async_start()
     return True
 
 
@@ -95,6 +154,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry, ["device_tracker", "binary_sensor", "sensor", "switch", "button"]
     )
     if unload_ok:
+        manager = (hass.data.get(DAWARICH_MANAGERS) or {}).pop(entry.entry_id, None)
+        if manager is not None:
+            await manager.async_shutdown()
         coordinator = hass.data[DOMAIN].pop(entry.entry_id)
         await coordinator.async_shutdown()
     return unload_ok
@@ -102,4 +164,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the Pawfit integration (empty for UI-only)."""
+    if not hass.services.has_service(DOMAIN, SERVICE_SYNC_DAWARICH):
+        hass.services.async_register(
+            DOMAIN,
+            SERVICE_SYNC_DAWARICH,
+            _async_handle_sync_dawarich,
+            schema=SERVICE_SYNC_DAWARICH_SCHEMA,
+            supports_response=SupportsResponse.OPTIONAL,
+        )
     return True

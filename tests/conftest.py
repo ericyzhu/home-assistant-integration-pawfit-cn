@@ -28,11 +28,13 @@ PETS = [
     {
         "id": 11,
         "name": "Tom",
+        "sign": "TOM-SIGN",
         "tracker": {"id": 1001, "identity": "TOMTRK01", "model": "TR42"},
     },
     {
         "id": 12,
         "name": "Ginger",
+        "sign": "GIN-SIGN",
         "tracker": {"id": 1002, "identity": "GINTRK02", "model": "TR42"},
     },
 ]
@@ -44,6 +46,7 @@ ENDPOINTS = [
     ("getactivitystatzip", "get"),
     ("starttracking", "get"),
     ("stoptracking", "get"),
+    ("listcoordinatezip", "get"),
 ]
 MODE_FIELDS = {"gps": "timerGps", "light": "timerLight", "speaker": "timerSpeaker"}
 
@@ -67,7 +70,10 @@ class FakePawfit:
         self.fail_start = set()
         self.fail_stop = set()
         self.fail_activity = False
+        self.fail_coordinates = False
         self.coordinates = {}
+        self.zip_points = {tid: [] for tid in TRACKERS}
+        self.coordinate_queries = []
         self.reject_login = False
         self.reject_locations = False
         self.fail_next_location_with_403 = False
@@ -168,6 +174,42 @@ class FakePawfit:
             }
             # CN returns plain JSON (the overseas host wraps base64(zlib(json))).
             return ok(body)
+        if endpoint == "listcoordinatezip":
+            tid = url.query.get("tracker")
+            self.coordinate_queries.append(
+                {
+                    "tracker": tid,
+                    "start": url.query.get("start"),
+                    "end": url.query.get("end"),
+                    "sign": url.query.get("sign"),
+                }
+            )
+            if self.fail_coordinates:
+                return AiohttpClientMockResponse(method, url, status=503, text="")
+            try:
+                start = int(url.query.get("start"))
+                end = int(url.query.get("end"))
+            except (TypeError, ValueError):
+                start = end = None
+            points = [
+                point
+                for point in self.zip_points.get(tid, [])
+                if start is None
+                or end is None
+                or (
+                    isinstance(point.get("updateTime"), (int, float))
+                    and start <= point["updateTime"] <= end
+                )
+            ]
+            return ok(
+                {
+                    "success": True,
+                    "data": {
+                        "tracker": int(tid) if tid else None,
+                        "coordinates": points,
+                    },
+                }
+            )
         if endpoint in ("starttracking", "stoptracking"):
             tid = url.query["tracker"]
             if (endpoint == "starttracking" and tid in self.fail_start) or (

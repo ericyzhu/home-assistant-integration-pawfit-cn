@@ -282,6 +282,7 @@ class PawfitApiClient:
         headers,
         append_auth=True,
         sign_params=None,
+        fixed_sign=None,
         diagnostic_stage="authenticated_request",
         **kwargs,
     ):
@@ -294,7 +295,14 @@ class PawfitApiClient:
 
         async def request_once():
             request_url = self._append_auth_to_url(url) if append_auth else url
-            params = self._add_sign_to_params(original_params, **(sign_params or {}))
+            if fixed_sign is not None:
+                # Some endpoints (listcoordinatezip) use the per-pet sign the
+                # server hands out with the pet record, not the hash above.
+                params = {**original_params, "sign": fixed_sign}
+            else:
+                params = self._add_sign_to_params(
+                    original_params, **(sign_params or {})
+                )
             self._count_request()
             try:
                 return await self._session.request(
@@ -400,14 +408,18 @@ class PawfitApiClient:
             if tracker_id in seen:
                 continue
             seen.add(tracker_id)
-            trackers.append(
-                {
-                    "tracker_id": tracker_id,
-                    "petId": pet_id,
-                    "name": item["name"],
-                    "model": model,
-                }
-            )
+            entry = {
+                "tracker_id": tracker_id,
+                "petId": pet_id,
+                "name": item["name"],
+                "model": model,
+            }
+            sign = item.get("sign")
+            if not isinstance(sign, str) or not sign:
+                sign = tracker.get("sign") if isinstance(tracker, dict) else None
+            if isinstance(sign, str) and sign:
+                entry["sign"] = sign
+            trackers.append(entry)
         shared = await self._json_request("listpetinvitee")
         if isinstance(shared, list):
             for item in shared:
@@ -417,14 +429,16 @@ class PawfitApiClient:
                 if tracker_id is None or str(tracker_id) in seen:
                     continue
                 seen.add(str(tracker_id))
-                trackers.append(
-                    {
-                        "tracker_id": str(tracker_id),
-                        "petId": item.get("petId"),
-                        "name": item["name"],
-                        "model": item.get("model", "Unknown"),
-                    }
-                )
+                entry = {
+                    "tracker_id": str(tracker_id),
+                    "petId": item.get("petId"),
+                    "name": item["name"],
+                    "model": item.get("model", "Unknown"),
+                }
+                sign = item.get("sign")
+                if isinstance(sign, str) and sign:
+                    entry["sign"] = sign
+                trackers.append(entry)
         return trackers
 
     async def async_get_locations(self, tracker_ids):
@@ -458,6 +472,52 @@ class PawfitApiClient:
             {"trackers": ",".join(str(t) for t in tracker_ids)} if tracker_ids else None
         )
         return await self._json_request("getlocationcaches", params)
+
+    async def async_get_coordinates(self, tracker_id, start_ms, end_ms, sign=None):
+        """Fetch a tracker's stored track points for a time window (ms stamps)."""
+        response = await self._request_with_reauth(
+            "GET",
+            BASE_URL + "listcoordinatezip/1/1",
+            {"User-Agent": USER_AGENT},
+            params={
+                "tracker": str(tracker_id),
+                "start": int(start_ms),
+                "end": int(end_ms),
+            },
+            sign_params={"tracker": str(tracker_id)},
+            fixed_sign=sign if isinstance(sign, str) and sign else None,
+            diagnostic_stage="account_data",
+        )
+        try:
+            data = await self._decode_response(response, "account_data")
+            if data.get("success") is not True:
+                self._log_response("account_data", "rejected", response.status, data)
+                raise PawfitApiError("Pawfit reported an unsuccessful request")
+            payload = data.get("data")
+            coordinates = (
+                payload.get("coordinates") if isinstance(payload, dict) else None
+            )
+            if not isinstance(coordinates, list):
+                raise PawfitInvalidResponseError(
+                    "Pawfit returned an invalid track coordinate collection"
+                )
+            points = []
+            for item in coordinates:
+                if not isinstance(item, dict):
+                    continue
+                latitude, longitude = _wgs84_coords(item)
+                points.append(
+                    {
+                        "latitude": latitude,
+                        "longitude": longitude,
+                        "accuracy": item.get("accuracy"),
+                        "update_time_ms": item.get("updateTime"),
+                        "id": item.get("id"),
+                    }
+                )
+            return points
+        finally:
+            response.release()
 
     async def _async_mode(self, tracker_id, field, enabled):
         response = await self._request_with_reauth(

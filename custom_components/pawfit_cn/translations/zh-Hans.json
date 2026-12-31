@@ -106,5 +106,40 @@
         "name": "Pawfit 定位"
       }
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Dawarich 同步",
+        "description": "将 Pawfit 轨迹点导出到自托管的 Dawarich。两项都留空即可停用同步。",
+        "data": {
+          "dawarich_url": "Dawarich 地址",
+          "dawarich_api_key": "Dawarich API Key"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Dawarich 拒绝了该 API Key。",
+      "cannot_connect": "无法连接 Dawarich，请检查地址后重试。",
+      "invalid_response": "Dawarich 返回了意外的响应。",
+      "invalid_url": "请填写以 http:// 或 https:// 开头的完整地址。",
+      "incomplete": "请同时填写地址和 API Key，或两项都留空以停用同步。"
+    }
+  },
+  "services": {
+    "sync_dawarich": {
+      "name": "同步轨迹到 Dawarich",
+      "description": "拉取 Pawfit 轨迹点并推送到 Dawarich，最多覆盖最近 7 天。",
+      "fields": {
+        "start": {
+          "name": "开始时间",
+          "description": "时间范围起点（默认是结束时间前 7 天）。"
+        },
+        "end": {
+          "name": "结束时间",
+          "description": "时间范围终点（默认是现在）。"
+        }
+      }
+    }
   }
 }

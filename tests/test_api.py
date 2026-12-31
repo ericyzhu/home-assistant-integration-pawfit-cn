@@ -12,6 +12,7 @@ from custom_components.pawfit_cn.pawfit_api import (
     calculate_api_sign,
     calculate_login_sign,
 )
+from custom_components.pawfit_cn.helpers import gcj02_to_wgs84
 from custom_components.pawfit_cn.exceptions import (
     PawfitApiError,
     PawfitAuthenticationError,
@@ -349,6 +350,89 @@ async def test_listpet_nests_tracker_inside_pet(api):
             "model": "TR3",
         },
     ]
+
+
+async def test_trackers_keep_server_pet_sign(api):
+    api._session.request.side_effect = [
+        response(
+            {
+                "success": True,
+                "data": [
+                    {
+                        "id": 1,
+                        "name": "Tom",
+                        "sign": "PET-SIGN",
+                        "tracker": {"id": 7, "model": "TR42"},
+                    }
+                ],
+            }
+        ),
+        response(
+            {
+                "success": True,
+                "data": [
+                    {
+                        "petId": 2,
+                        "trackerId": 8,
+                        "name": "Shared",
+                        "sign": "SHARED-SIGN",
+                    }
+                ],
+            }
+        ),
+    ]
+    trackers = await api.async_get_trackers()
+    assert [t["sign"] for t in trackers] == ["PET-SIGN", "SHARED-SIGN"]
+
+
+async def test_get_coordinates_uses_pet_sign_and_converts_to_wgs84(api):
+    api._session.request.return_value = response(
+        {
+            "success": True,
+            "data": {
+                "coordinates": [
+                    {
+                        "latitude": 22.51307054734342,
+                        "longitude": 113.9316037334092,
+                        "accuracy": 10.1,
+                        "updateTime": 1798700000123,
+                        "id": 9,
+                    },
+                    "junk",
+                ]
+            },
+        }
+    )
+    points = await api.async_get_coordinates("1001", 1000, 2000, sign="PET-SIGN")
+    url = api._session.request.call_args.args[1]
+    params = api._session.request.call_args.kwargs["params"]
+    assert url.endswith("/listcoordinatezip/1/1/user/token")
+    assert params == {
+        "tracker": "1001",
+        "start": 1000,
+        "end": 2000,
+        "sign": "PET-SIGN",
+    }
+    lat, lon = gcj02_to_wgs84(22.51307054734342, 113.9316037334092)
+    assert len(points) == 1
+    assert points[0]["latitude"] == pytest.approx(lat)
+    assert points[0]["longitude"] == pytest.approx(lon)
+    assert points[0]["accuracy"] == 10.1
+    assert points[0]["update_time_ms"] == 1798700000123
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"success": True, "data": {}},
+        {"success": True, "data": {"coordinates": "bad"}},
+        {"success": False},
+    ],
+)
+async def test_get_coordinates_rejects_bad_payloads(api, payload):
+    api._session.request.return_value = response(payload)
+    with pytest.raises((PawfitInvalidResponseError, PawfitApiError)):
+        await api.async_get_coordinates("1001", 1000, 2000, sign="PET-SIGN")
 
 
 async def test_shared_account_reads_trackers_from_listpetinvitee(api):

@@ -30,3 +30,19 @@ LOCATE_CLOCK_SLACK_SECONDS = 10
 # A tracker's position counts as stale (attribute on the device tracker) when
 # it last reported more than this long ago.
 STALE_AFTER_SECONDS = 15 * 60
+
+# --- Dawarich export (fork change) ---------------------------------------
+CONF_DAWARICH_URL = "dawarich_url"
+CONF_DAWARICH_API_KEY = "dawarich_api_key"
+SERVICE_SYNC_DAWARICH = "sync_dawarich"
+# Automatic sync re-reads the last hour every 15 minutes. The overlap absorbs
+# late-arriving points, failed runs and short outages; Dawarich deduplicates
+# points on (lon, lat, timestamp, user).
+DAWARICH_SYNC_INTERVAL_SECONDS = 15 * 60
+DAWARICH_AUTO_WINDOW_SECONDS = 60 * 60
+# Pawfit only serves the last 7 days of track points.
+DAWARICH_MAX_RANGE_SECONDS = 7 * 24 * 60 * 60
+DAWARICH_BACKFILL_CHUNK_SECONDS = 24 * 60 * 60
+DAWARICH_BATCH_SIZE = 1000
+DAWARICH_REQUEST_TIMEOUT_SECONDS = 30
+DAWARICH_DEVICE_PREFIX = "pawfit-cn-"

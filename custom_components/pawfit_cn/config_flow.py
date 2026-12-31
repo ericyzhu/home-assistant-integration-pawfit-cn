@@ -4,11 +4,19 @@ import logging
 
 import voluptuous as vol
 from homeassistant import config_entries
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import CONF_DAWARICH_API_KEY, CONF_DAWARICH_URL, DOMAIN
+from .dawarich import (
+    DawarichAuthError,
+    DawarichConnectError,
+    DawarichError,
+    DawarichInvalidUrlError,
+    async_validate_dawarich,
+)
 from .pawfit_api import PawfitApiClient
 from .exceptions import PawfitAuthenticationError, PawfitConnectionError, PawfitError
 
@@ -18,6 +26,11 @@ _LOGGER = logging.getLogger(__name__)
 
 class PawfitConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return PawfitOptionsFlow()
 
     async def _login(self, user_input):
         self._validated_client = None
@@ -115,6 +128,54 @@ class PawfitConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required("username", default=default_user): str,
                     vol.Required("password"): str,
+                }
+            ),
+            errors=errors,
+        )
+
+
+class PawfitOptionsFlow(config_entries.OptionsFlow):
+    """Configure the optional Dawarich export."""
+
+    async def async_step_init(self, user_input=None):
+        errors = {}
+        options = self.config_entry.options or {}
+        current_url = options.get(CONF_DAWARICH_URL, "")
+        current_key = options.get(CONF_DAWARICH_API_KEY, "")
+        if user_input is not None:
+            url = (user_input.get(CONF_DAWARICH_URL) or "").strip()
+            key = (user_input.get(CONF_DAWARICH_API_KEY) or "").strip()
+            if not url and not key:
+                return self.async_create_entry(
+                    data={CONF_DAWARICH_URL: "", CONF_DAWARICH_API_KEY: ""}
+                )
+            if not url or not key:
+                errors["base"] = "incomplete"
+            else:
+                try:
+                    base = await async_validate_dawarich(
+                        async_get_clientsession(self.hass), url, key
+                    )
+                except DawarichInvalidUrlError:
+                    errors["base"] = "invalid_url"
+                except DawarichAuthError:
+                    errors["base"] = "invalid_auth"
+                except DawarichConnectError:
+                    errors["base"] = "cannot_connect"
+                except DawarichError:
+                    errors["base"] = "invalid_response"
+                else:
+                    return self.async_create_entry(
+                        data={CONF_DAWARICH_URL: base, CONF_DAWARICH_API_KEY: key}
+                    )
+            current_url = url
+            current_key = key
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_DAWARICH_URL, default=current_url): str,
+                    vol.Optional(CONF_DAWARICH_API_KEY, default=current_key): str,
                 }
             ),
             errors=errors,

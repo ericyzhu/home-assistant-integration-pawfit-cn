@@ -84,6 +84,25 @@ Locating 传感器给出 `waiting_for`、`last_result` 和 `cleanup_pending`。�
 两个项圈的情况下，计划内请求约 **每天 1,632 次**（不含登录、重试和命令）。
 诊断计数传感器包含每一次 HTTP 请求（含重试和命令），从集成加载开始计，本地零点重置。
 
+### 同步轨迹到 Dawarich
+
+集成可以把 Pawfit 的云端历史轨迹点（App「行程」页的 `listcoordinatezip`）推送到你自托管的
+[Dawarich](https://dawarich.app) 时间线：
+
+- 在 **设置 → 设备与服务 → Pawfit → 配置** 里填写 Dawarich 地址（如 `https://dawarich.zhu.family`）
+  和 API Key。保存前会校验地址可连通、Key 有效、points 接口可用；弹窗会分别报告连接失败、Key 无效、地址格式错误。
+- 两项都留空保存即停用同步（不创建定时任务、不请求轨迹接口）。
+- 首次设置成功后会自动回填**最近 7 天**（Pawfit 最多只提供最近 7 天），按 24 小时分块拉取，失败时从断点续传。
+- 之后每 **15 分钟**同步**最近 1 小时**的窗口。窗口重叠没有问题：Dawarich 按 `(经度, 纬度, 时间戳, 用户)`
+  去重，重复导入不会产生重复点。
+- 手动同步服务 `pawfit_cn.sync_dawarich`，可选 `start` / `end`（日期时间），范围不早于 7 天前、不超过 7 天；
+  都不填时默认同步最近 7 天。返回 `trackers`、`fetched`、`pushed` 计数。
+- 坐标在推送前会从 GCJ-02 转为 WGS-84；`device_id` 为 `pawfit-cn-<trackerId>`，`horizontal_accuracy` 取
+  Pawfit 的 `accuracy`。Dawarich 没有设备层，点位归属于与 API Key 对应的 Dawarich 账号，仅按 `tracker_id`
+  区分轨迹。
+- 同步失败不影响主轮询和实体状态；Dawarich 返回 401/403 时会暂停自动同步，重新保存配置后恢复。
+  API Key 和 Pawfit 密码一样明文保存在 HA 的 `.storage` 配置条目中。
+
 ## 反馈问题
 
 请在 [GitHub Issues](https://github.com/ericyzhu/home-assistant-integration-pawfit-cn/issues) 提交问题。
