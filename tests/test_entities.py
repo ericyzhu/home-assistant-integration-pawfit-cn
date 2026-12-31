@@ -120,7 +120,7 @@ def test_entity_names_are_translated_in_every_language_file():
     assert chinese["entity"]["button"]["locate"]["name"] == "Pawfit 定位"
     assert chinese["entity"]["binary_sensor"]["locating"]["name"] == "Pawfit 定位中"
     assert chinese["entity"]["switch"]["find_mode"]["name"] == "紧跟"
-    assert chinese["entity"]["switch"]["light_mode"]["name"] == "灯"
+    assert chinese["entity"]["switch"]["light_mode"]["name"] == "灯光"
     assert chinese["entity"]["switch"]["alarm_mode"]["name"] == "响铃"
     assert (
         chinese["entity"]["sensor"]["api_requests_today"]["name"]
