@@ -14,8 +14,7 @@ from custom_components.pawfit_cn.sensor import (
     PawfitTimestampSensor,
 )
 from custom_components.pawfit_cn.binary_sensor import PawfitChargingSensor
-from .conftest import advance
-from .test_rate_limit import entity_id, press, locate_entities, set_mode
+from .test_rate_limit import entity_id, set_mode
 
 
 @pytest.mark.parametrize(
@@ -77,34 +76,6 @@ async def test_controls_switch_and_rejected_command_does_not_change_state(
     assert hass.states.get(sensor).state == "off"
 
 
-async def test_locate_all_start_failures_and_repeated_press(hass, pawfit, setup_entry):
-    button, locating = locate_entities(hass, setup_entry)
-    pawfit.fail_start.update(("1001", "1002"))
-    with pytest.raises(HomeAssistantError, match="could not start"):
-        await press(hass, button)
-    assert hass.states.get(locating).state == "off"
-    assert "Could not start Find" in hass.states.get(locating).attributes["last_result"]
-    pawfit.fail_start.clear()
-    await press(hass, button)
-    count = pawfit.count("starttracking")
-    await press(hass, button)
-    assert pawfit.count("starttracking") == count
-
-
-async def test_cleanup_attempts_are_bounded_and_new_locate_is_blocked(
-    hass, freezer, pawfit, setup_entry
-):
-    pawfit.fail_stop.add("1001")
-    button, locating = locate_entities(hass, setup_entry)
-    await press(hass, button)
-    await advance(hass, freezer, 300, step=5)
-    # Tom's three attempts plus Ginger's successful stop.
-    assert pawfit.count("stoptracking") == 4
-    assert hass.states.get(locating).attributes["cleanup_pending"] == ["Tom"]
-    with pytest.raises(HomeAssistantError, match="cleanup is pending"):
-        await press(hass, button)
-
-
 def test_entity_names_are_translated_in_every_language_file():
     """strings.json and all translations must expose the same entity keys."""
     import json
@@ -119,7 +90,7 @@ def test_entity_names_are_translated_in_every_language_file():
         assert all(v["name"] for v in chinese["entity"][platform].values())
     assert "locate" not in chinese["entity"]["button"]
     assert chinese["entity"]["button"]["sync_dawarich"]["name"] == "同步到 Dawarich"
-    assert chinese["entity"]["binary_sensor"]["locating"]["name"] == "Pawfit 定位中"
+    assert "locating" not in chinese["entity"]["binary_sensor"]
     assert chinese["entity"]["switch"]["find_mode"]["name"] == "紧跟"
     assert chinese["entity"]["switch"]["light_mode"]["name"] == "灯光"
     assert chinese["entity"]["switch"]["alarm_mode"]["name"] == "响铃"

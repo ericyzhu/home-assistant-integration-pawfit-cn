@@ -52,15 +52,9 @@
 在 600 秒整自动发送一次停止请求（与手动关开关相同的 `stoptracking`），成功后开关立即置关；该请求失败
 不会改动状态，由下一轮轮询以 Pawfit 上报为准。
 
-账号下还有**定位中**二进制传感器和 API 今日请求计数传感器；它们和 **同步到 Dawarich** 按钮一样，
-都是不带设备的集成级实体。原来的「Pawfit 定位」按钮已移除。实体 ID 取决于 HA 的命名规则和既有注册表；
+账号下还有 API 今日请求计数传感器；它和 **同步到 Dawarich** 按钮一样，都是不带设备的集成级实体。
+原来的「Pawfit 定位」按钮和「Pawfit 定位中」传感器已移除。实体 ID 取决于 HA 的命名规则和既有注册表；
 升级时已有的 tracker 和模式实体 ID 会保留。
-
-### 定位中
-
-「定位中」是原「Pawfit 定位」按钮的进度传感器：Locate 启动后为 on，属性里有 `waiting_for`、
-`last_result` 和 `cleanup_pending`；成功后停止它打开的**紧跟**，启动失败和停止未确认都会报告。
-原按钮移除后，这个传感器不再有 UI 触发入口，目前仅保留状态显示。
 
 ### 坐标说明
 
@@ -109,9 +103,8 @@
 ## 反馈问题
 
 请在 [GitHub Issues](https://github.com/ericyzhu/home-assistant-integration-pawfit-cn/issues) 提交问题。
-请附上 Home Assistant 版本、集成版本、项圈型号、预期行为、最后上报时间，以及数据是否标记为 stale/cached；
-Locate 问题请附 `last_result` 和 `cleanup_pending`。分享前请去掉账号信息、令牌、项圈标识和精确坐标，
-不要贴密码或带签名的 API 原始 URL。
+请附上 Home Assistant 版本、集成版本、项圈型号、预期行为、最后上报时间，以及数据是否标记为 stale/cached。
+分享前请去掉账号信息、令牌、项圈标识和精确坐标，不要贴密码或带签名的 API 原始 URL。
 
 ### 可分享的诊断日志
 
@@ -157,7 +150,7 @@ ruff format --check custom_components tests
 
 `requirements_test.txt` 固定 HA 2026.9.4 测试环境；`requirements_test_2026_10.txt` 固定 HA 2026.10.4 环境，
 需要在单独的环境里运行。测试使用合成的 API 响应和假时间，不会登录真实账号或操作真实项圈。
-测试覆盖轮询限速、断联/恢复、部分响应、重新认证、异常响应、命令失败、Locate 的归属和清理、加载/卸载以及实体注册稳定性；
+测试覆盖轮询限速、断联/恢复、部分响应、重新认证、异常响应、命令失败、模式到期停止、加载/卸载以及实体注册稳定性；
 这些测试不能证明真实设备行为或未测试的 HA 版本兼容性。
 
 ## 许可证

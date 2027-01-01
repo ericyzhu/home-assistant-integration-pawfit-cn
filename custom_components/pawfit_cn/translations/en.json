@@ -85,9 +85,6 @@
       },
       "alarm_mode": {
         "name": "Alarm Mode"
-      },
-      "locating": {
-        "name": "Pawfit Locating"
       }
     },
     "switch": {

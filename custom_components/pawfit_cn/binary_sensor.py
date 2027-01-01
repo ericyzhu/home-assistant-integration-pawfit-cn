@@ -114,57 +114,12 @@ class PawfitAlarmModeActive(PawfitModeActive):
     mode_icon = "mdi:alarm-light"
 
 
-class PawfitLocatingSensor(BinarySensorEntity):
-    """On while a Locate is waiting for fresh positions (fork change)."""
-
-    _attr_should_poll = False
-    _attr_has_entity_name = True
-    _attr_translation_key = "locating"
-    _attr_device_class = BinarySensorDeviceClass.RUNNING
-
-    def __init__(self, coordinator, entry_id):
-        self._coordinator = coordinator
-        self._attr_unique_id = f"{entry_id}_locating"
-
-    @property
-    def is_on(self):
-        return self._coordinator.locate_started is not None
-
-    @property
-    def icon(self):
-        return "mdi:loading" if self.is_on else "mdi:crosshairs-gps"
-
-    @property
-    def extra_state_attributes(self):
-        c = self._coordinator
-        return {
-            "waiting_for": c.locate_waiting_for,
-            "cleanup_pending": [
-                c.tracker_name(tid) for tid in sorted(c._cleanup_pending)
-            ],
-            "last_result": c.locate_last_result,
-            "last_finished": c.locate_last_finished.isoformat()
-            if c.locate_last_finished
-            else None,
-        }
-
-    async def async_added_to_hass(self):
-        await super().async_added_to_hass()
-        self.async_on_remove(
-            self._coordinator.async_add_listener(self._handle_coordinator_update)
-        )
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self.async_write_ha_state()
-
-
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up Pawfit binary sensor entities from a config entry."""
     # Get the coordinator from hass.data (created in __init__.py)
     coordinator = hass.data[DOMAIN][entry.entry_id]
 
-    entities = [PawfitLocatingSensor(coordinator, entry.entry_id)]
+    entities = []
     for tracker in coordinator.trackers:
         entities.append(PawfitChargingSensor(tracker, coordinator))
         entities.append(PawfitFindModeActive(tracker, coordinator))

@@ -1,7 +1,6 @@
 """Regression tests for review findings; no real Pawfit calls or tracker commands."""
 
 import logging
-from datetime import datetime, timezone
 from urllib.parse import urlsplit, parse_qs
 
 import pytest
@@ -16,7 +15,7 @@ from custom_components.pawfit_cn.helpers import (
 )
 from custom_components.pawfit_cn.pawfit_api import calculate_api_sign
 from .conftest import MockConfigEntry, advance
-from .test_rate_limit import entity_id, locate_entities, press, set_mode
+from .test_rate_limit import entity_id, set_mode
 
 
 async def test_shared_pet_model_is_backfilled_from_location(hass, pawfit):
@@ -81,101 +80,6 @@ async def test_activity_failure_keeps_same_day_totals(
     assert (
         hass.states.get(entity_id(hass, "device_tracker", "11")).state != "unavailable"
     )
-
-
-async def test_locate_requires_a_new_fix_even_with_clock_slack(
-    hass, freezer, pawfit, setup_entry
-):
-    coordinator = hass.data[DOMAIN][setup_entry.entry_id]
-    # A five-second-old cached fix is inside clock slack, but isn't a NEW fix.
-    for tid in pawfit.fix_times:
-        pawfit.fix_times[tid] = datetime.now(timezone.utc).timestamp() - 5
-    coordinator._last_fetch = None
-    await coordinator.async_refresh()
-    pawfit.reports_when_finding = False
-    button, locating = locate_entities(hass, setup_entry)
-    await press(hass, button)
-    await advance(hass, freezer, 61)
-    assert hass.states.get(locating).state == "on"
-    assert pawfit.count("stoptracking") == 0
-
-
-async def test_locate_start_failure_is_not_reported_as_found(
-    hass, freezer, pawfit, setup_entry
-):
-    pawfit.fail_start.add("1001")
-    button, locating = locate_entities(hass, setup_entry)
-    await press(hass, button)
-    await advance(hass, freezer, 61)
-    assert (
-        "Could not start Find for Tom"
-        in hass.states.get(locating).attributes["last_result"]
-    )
-    assert "All found" != hass.states.get(locating).attributes["last_result"]
-
-
-async def test_locate_stop_failure_is_visible_and_retried(
-    hass, freezer, pawfit, setup_entry
-):
-    pawfit.fail_stop.add("1001")
-    button, locating = locate_entities(hass, setup_entry)
-    await press(hass, button)
-    await advance(hass, freezer, 61)
-    assert pawfit.finding["1001"]
-    assert (
-        hass.states.get(entity_id(hass, "binary_sensor", "11_find_mode_active")).state
-        == "on"
-    )
-    assert hass.states.get(locating).attributes["cleanup_pending"] == ["Tom"]
-    assert (
-        "Find may still be active"
-        in hass.states.get(locating).attributes["last_result"]
-    )
-    pawfit.fail_stop.clear()
-    await advance(hass, freezer, 61)
-    assert not pawfit.finding["1001"]
-    assert hass.states.get(locating).attributes["cleanup_pending"] == []
-
-
-async def test_locate_timeout_is_independent_of_polling(
-    hass, freezer, pawfit, setup_entry
-):
-    coordinator = hass.data[DOMAIN][setup_entry.entry_id]
-    button, locating = locate_entities(hass, setup_entry)
-    pawfit.reports_when_finding = False
-    await press(hass, button)
-    coordinator._unsub_refresh()
-    coordinator._unsub_refresh = None
-    before = pawfit.count("getlocationcaches")
-    await advance(hass, freezer, 181)
-    assert pawfit.count("getlocationcaches") == before
-    assert hass.states.get(locating).state == "off"
-    assert not any(pawfit.finding.values())
-
-
-async def test_unload_stops_only_locate_owned_find_modes(
-    hass, freezer, pawfit, setup_entry
-):
-    await set_mode(hass, entity_id(hass, "switch", "11_find_mode_switch"), True)
-    await press(hass, locate_entities(hass, setup_entry)[0])
-    assert await hass.config_entries.async_unload(setup_entry.entry_id)
-    assert pawfit.finding["1001"] and not pawfit.finding["1002"]
-    before = len(pawfit.calls)
-    await advance(hass, freezer, 240, step=5)
-    assert len(pawfit.calls) == before
-
-
-async def test_manual_find_control_takes_ownership_during_locate(
-    hass, freezer, pawfit, setup_entry
-):
-    await press(hass, locate_entities(hass, setup_entry)[0])
-    # Locate turned Find on for both trackers; the owner stops Tom's by hand.
-    await set_mode(hass, entity_id(hass, "switch", "11_find_mode_switch"), False)
-    assert not pawfit.finding["1001"]
-    await advance(hass, freezer, 61)
-    assert (
-        pawfit.count("stoptracking") == 2
-    )  # manual stop and other tracker's cleanup only
 
 
 async def test_partial_response_preserves_missing_tracker_then_expires_it(

@@ -947,11 +947,24 @@ async def test_cleanup_removes_old_account_device_and_locate_button(
         config_entry=entry,
         suggested_object_id="pawfit_locate",
     )
+    entity_registry.async_get_or_create(
+        "binary_sensor",
+        DOMAIN,
+        f"{entry.entry_id}_locating",
+        config_entry=entry,
+        suggested_object_id="pawfit_locating",
+    )
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert (
         entity_registry.async_get_entity_id(
             "button", DOMAIN, f"{entry.entry_id}_locate"
+        )
+        is None
+    )
+    assert (
+        entity_registry.async_get_entity_id(
+            "binary_sensor", DOMAIN, f"{entry.entry_id}_locating"
         )
         is None
     )

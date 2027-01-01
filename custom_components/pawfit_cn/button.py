@@ -1,4 +1,4 @@
-"""Pawfit Locate and Dawarich sync buttons; ordinary refreshes never poll faster."""
+"""Manual Dawarich export button; ordinary refreshes never poll faster."""
 
 from datetime import timedelta
 

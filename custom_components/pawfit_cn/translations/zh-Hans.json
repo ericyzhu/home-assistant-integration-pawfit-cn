@@ -85,9 +85,6 @@
       },
       "alarm_mode": {
         "name": "响铃"
-      },
-      "locating": {
-        "name": "Pawfit 定位中"
       }
     },
     "switch": {
