@@ -151,8 +151,38 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data[DOMAIN].pop(entry.entry_id, None)
         raise
 
+    _cleanup_legacy_entities(hass, entry)
     await manager.async_start()
     return True
+
+
+def _cleanup_legacy_entities(hass, entry):
+    """Drop the removed Locate button and the old account-level device."""
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+    entity_registry = er.async_get(hass)
+    locate = entity_registry.async_get_entity_id(
+        "button", DOMAIN, f"{entry.entry_id}_locate"
+    )
+    if locate:
+        entity_registry.async_remove(locate)
+
+    sync = entity_registry.async_get_entity_id(
+        "button", DOMAIN, f"{entry.entry_id}_sync_dawarich"
+    )
+    if sync:
+        sync_entry = entity_registry.async_get(sync)
+        if sync_entry is not None and sync_entry.device_id:
+            entity_registry.async_update_entity(sync, device_id=None)
+
+    device_registry = dr.async_get(hass)
+    device = device_registry.async_get_device_by_identifier(
+        (DOMAIN, entry.entry_id), entry.entry_id
+    )
+    if device is not None and not er.async_entries_for_device(
+        entity_registry, device.id
+    ):
+        device_registry.async_remove_device(device.id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

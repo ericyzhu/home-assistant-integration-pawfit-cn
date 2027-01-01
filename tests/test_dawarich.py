@@ -903,16 +903,69 @@ def test_config_change_resets_only_that_trackers_state(hass):
     assert manager._tracker_state("1002", cfg2)["last_success"] == 123
 
 
-async def test_sync_button_belongs_to_account_device(hass, setup_entry):
+async def test_sync_button_is_integration_level_entity(hass, setup_entry):
     from homeassistant.helpers import device_registry as dr
     from homeassistant.helpers import entity_registry as er
 
     entity_id = await _sync_button_entity_id(hass)
     entity = er.async_get(hass).async_get(entity_id)
-    device = dr.async_get(hass).async_get(entity.device_id)
-    assert (DOMAIN, setup_entry.entry_id) in device.identifiers
-    assert (DOMAIN, "1001") not in device.identifiers
-    assert device.manufacturer == "Pawfit"
+    assert entity.device_id is None
+    assert dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, setup_entry.entry_id), setup_entry.entry_id
+    ) is None
+    assert "Pawfit 账号" not in hass.states.get(entity_id).attributes["friendly_name"]
+
+
+async def test_cleanup_removes_old_account_device_and_locate_button(
+    hass, pawfit
+):
+    from homeassistant.helpers import device_registry as dr
+    from homeassistant.helpers import entity_registry as er
+
+    await hass.config.async_set_time_zone("Europe/London")
+    entry = make_entry(options={CONF_DAWARICH_DEVICES: {}})
+    entry.add_to_hass(hass)
+    device_registry = dr.async_get(hass)
+    entity_registry = er.async_get(hass)
+    old_device = device_registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name="Pawfit 账号",
+    )
+    entity_registry.async_get_or_create(
+        "button",
+        DOMAIN,
+        f"{entry.entry_id}_sync_dawarich",
+        config_entry=entry,
+        device_id=old_device.id,
+        suggested_object_id="sync_to_dawarich",
+    )
+    entity_registry.async_get_or_create(
+        "button",
+        DOMAIN,
+        f"{entry.entry_id}_locate",
+        config_entry=entry,
+        suggested_object_id="pawfit_locate",
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert (
+        entity_registry.async_get_entity_id(
+            "button", DOMAIN, f"{entry.entry_id}_locate"
+        )
+        is None
+    )
+    assert (
+        device_registry.async_get_device_by_identifier(
+            (DOMAIN, entry.entry_id), entry.entry_id
+        )
+        is None
+    )
+    sync_id = entity_registry.async_get_entity_id(
+        "button", DOMAIN, f"{entry.entry_id}_sync_dawarich"
+    )
+    assert sync_id is not None
+    assert entity_registry.async_get(sync_id).device_id is None
 
 
 async def _sync_button_entity_id(hass):

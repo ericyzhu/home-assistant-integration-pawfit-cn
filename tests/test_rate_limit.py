@@ -232,15 +232,18 @@ async def test_pawfit_stops_answering(hass, freezer, pawfit, setup_entry):
 
 def locate_entities(hass, entry):
     return (
-        entity_id(hass, "button", f"{entry.entry_id}_locate"),
+        hass.data[DOMAIN][entry.entry_id],
         entity_id(hass, "binary_sensor", f"{entry.entry_id}_locating"),
     )
 
 
 async def press(hass, button):
-    await hass.services.async_call(
-        "button", "press", {"entity_id": button}, blocking=True
-    )
+    if isinstance(button, str):
+        await hass.services.async_call(
+            "button", "press", {"entity_id": button}, blocking=True
+        )
+    else:
+        await button.async_locate()
     await hass.async_block_till_done()
 
 

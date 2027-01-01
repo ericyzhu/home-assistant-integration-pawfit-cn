@@ -102,9 +102,6 @@
       }
     },
     "button": {
-      "locate": {
-        "name": "Pawfit Locate"
-      },
       "sync_dawarich": {
         "name": "Sync to Dawarich"
       }

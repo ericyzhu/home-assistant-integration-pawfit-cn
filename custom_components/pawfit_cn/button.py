@@ -13,29 +13,6 @@ from .const import (
 )
 
 
-class PawfitLocateButton(ButtonEntity):
-    _attr_icon = "mdi:crosshairs-gps"
-    _attr_has_entity_name = True
-    _attr_translation_key = "locate"
-
-    def __init__(self, coordinator, entry_id):
-        self._coordinator = coordinator
-        self._attr_unique_id = f"{entry_id}_locate"
-
-    @property
-    def available(self):
-        return self._coordinator.last_update_success
-
-    async def async_press(self):
-        await self._coordinator.async_locate()
-
-    async def async_added_to_hass(self):
-        await super().async_added_to_hass()
-        self.async_on_remove(
-            self._coordinator.async_add_listener(self.async_write_ha_state)
-        )
-
-
 class PawfitDawarichSyncButton(ButtonEntity):
     """Run a manual 7-day Pawfit track export to Dawarich."""
 
@@ -47,12 +24,6 @@ class PawfitDawarichSyncButton(ButtonEntity):
         self._coordinator = coordinator
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_sync_dawarich"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, entry.entry_id)},
-            "name": entry.title,
-            "manufacturer": "Pawfit",
-            "model": "Pawfit Account",
-        }
 
     def _manager(self):
         return (self.hass.data.get(DAWARICH_MANAGERS) or {}).get(self._entry.entry_id)
@@ -78,9 +49,4 @@ class PawfitDawarichSyncButton(ButtonEntity):
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = hass.data[DOMAIN][entry.entry_id]
-    async_add_entities(
-        [
-            PawfitLocateButton(coordinator, entry.entry_id),
-            PawfitDawarichSyncButton(coordinator, entry),
-        ]
-    )
+    async_add_entities([PawfitDawarichSyncButton(coordinator, entry)])
