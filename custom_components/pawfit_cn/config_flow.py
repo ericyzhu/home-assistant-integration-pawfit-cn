@@ -16,6 +16,7 @@ from .const import (
     CONF_DAWARICH_ENABLED,
     CONF_DAWARICH_URL,
     DOMAIN,
+    VERSION,
 )
 from .dawarich import (
     DawarichAuthError,
@@ -61,8 +62,9 @@ class PawfitConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         client = getattr(self, "_validated_client", None)
         if client is not None:
             _LOGGER.info(
-                "Pawfit diagnostic: stage=session_handoff outcome=stored client=%s version=0.5.3",
+                "Pawfit diagnostic: stage=session_handoff outcome=stored client=%s version=%s",
                 client.diagnostic_id,
+                VERSION,
             )
             self.hass.data[f"{DOMAIN}_pending_client"] = (
                 dict(user_input),
@@ -213,11 +215,7 @@ class PawfitOptionsFlow(config_entries.OptionsFlow):
             return await self.async_step_init()
         trackers = self._trackers()
         tracker = next(
-            (
-                item
-                for item in trackers
-                if str(item["tracker_id"]) == self._tracker_id
-            ),
+            (item for item in trackers if str(item["tracker_id"]) == self._tracker_id),
             None,
         )
         if tracker is None:
@@ -259,11 +257,7 @@ class PawfitOptionsFlow(config_entries.OptionsFlow):
                         and current_key == effective_key
                         and current.get("config_id")
                     )
-                    config_id = (
-                        current["config_id"]
-                        if unchanged
-                        else uuid.uuid4().hex
-                    )
+                    config_id = current["config_id"] if unchanged else uuid.uuid4().hex
                     devices[self._tracker_id] = {
                         "url": base,
                         "api_key": effective_key,

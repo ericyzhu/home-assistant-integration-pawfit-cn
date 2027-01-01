@@ -23,6 +23,7 @@ from .const import (
     DAWARICH_MAX_RANGE_SECONDS,
     DOMAIN,
     SERVICE_SYNC_DAWARICH,
+    VERSION,
 )
 from .exceptions import PawfitAuthenticationError, PawfitError
 
@@ -99,9 +100,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
 
     _LOGGER.info(
-        "Pawfit diagnostic: stage=session_handoff outcome=%s client=%s version=0.5.3",
+        "Pawfit diagnostic: stage=session_handoff outcome=%s client=%s version=%s",
         handoff_reason,
         client.diagnostic_id,
+        VERSION,
     )
 
     # Get trackers and create coordinator

@@ -2,7 +2,7 @@ name: Create Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['*']
 
 jobs:
   validate:
@@ -27,12 +27,12 @@ jobs:
           import os
           from pathlib import Path
           from zipfile import ZipFile, ZIP_DEFLATED
-          root = Path('custom_components/pawfit')
+          root = Path('custom_components/pawfit_cn')
           version = json.loads((root / 'manifest.json').read_text())['version']
-          assert os.environ['RELEASE_TAG'] == f'v{version}', 'Tag must match manifest version'
+          assert os.environ['RELEASE_TAG'] == f'{version}', 'Tag must match manifest version'
           notes = Path('docs/releases') / f'{version}.md'
           assert notes.is_file(), 'Credited release notes are required'
-          with ZipFile('pawfit.zip', 'w', ZIP_DEFLATED) as archive:
+          with ZipFile('pawfit_cn.zip', 'w', ZIP_DEFLATED) as archive:
               for path in sorted(root.rglob('*')):
                   if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc':
                       archive.write(path, path.relative_to(root))
@@ -43,7 +43,7 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          files: pawfit.zip
+          files: pawfit_cn.zip
           fail_on_unmatched_files: true
           name: "Version ${{ steps.prepare.outputs.version }}"
           body_path: ${{ steps.prepare.outputs.notes }}

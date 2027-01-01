@@ -11,7 +11,7 @@ import logging
 import time
 import uuid
 from datetime import datetime, timedelta
-from .const import BASE_URL, USER_AGENT, REQUEST_TIMEOUT_SECONDS
+from .const import BASE_URL, USER_AGENT, REQUEST_TIMEOUT_SECONDS, VERSION
 from .helpers import gcj02_to_wgs84
 
 from .exceptions import (
@@ -154,7 +154,7 @@ class PawfitApiClient:
             "Pawfit diagnostic: stage=%s outcome=%s http_status=%s "
             "success=%s message_id=%s data_type=%s "
             "user_id_present=%s session_id_present=%s "
-            "context=%s login_attempt=%s login_reason=%s client=%s version=0.5.3",
+            "context=%s login_attempt=%s login_reason=%s client=%s version=%s",
             stage,
             outcome,
             status,
@@ -167,6 +167,7 @@ class PawfitApiClient:
             self._login_attempt,
             self._login_reason,
             self.diagnostic_id,
+            VERSION,
         )
 
     async def _decode_response(self, response, stage):

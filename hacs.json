@@ -1,4 +1,7 @@
 {
   "name": "Pawfit Pet Tracker",
-  "homeassistant": "2026.9.0"
+  "country": "CN",
+  "homeassistant": "2026.9.0",
+  "zip_release": true,
+  "filename": "pawfit_cn.zip"
 }

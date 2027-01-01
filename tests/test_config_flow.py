@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant import config_entries
+from custom_components.pawfit_cn.const import VERSION
 from custom_components.pawfit_cn.exceptions import (
     PawfitAuthenticationError,
     PawfitConnectionError,
@@ -214,7 +215,7 @@ async def test_validated_login_is_reused_through_real_setup(
     ]
     assert len(stored) == len(reused) == 1
     assert stored[0].split("client=")[1] == reused[0].split("client=")[1]
-    assert "version=0.5.3" in stored[0]
+    assert f"version={VERSION}" in stored[0]
     assert f"{DOMAIN}_pending_client" not in hass.data
     # The handoff is single-use, not a persistent session cache.
     pawfit.reject_login = False

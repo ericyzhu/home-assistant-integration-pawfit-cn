@@ -293,9 +293,7 @@ class DawarichSyncManager:
     def _config_token(cfg):
         if cfg.get("config_id"):
             return str(cfg["config_id"])
-        return hashlib.sha256(
-            f"{cfg['url']}\0{cfg['api_key']}".encode()
-        ).hexdigest()
+        return hashlib.sha256(f"{cfg['url']}\0{cfg['api_key']}".encode()).hexdigest()
 
     def _tracker_state(self, tracker_id, cfg):
         states = self._state.setdefault("trackers", {})
@@ -477,9 +475,7 @@ class DawarichSyncManager:
         await self._save()
         return True
 
-    async def _async_sync_range(
-        self, tracker_id, cfg, start, end, retries=1
-    ):
+    async def _async_sync_range(self, tracker_id, cfg, start, end, retries=1):
         url = cfg["url"]
         api_key = cfg["api_key"]
         start_ms = max(0, int(start.timestamp() * 1000))

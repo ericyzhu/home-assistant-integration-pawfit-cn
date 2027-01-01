@@ -1,11 +1,14 @@
 name: Validate Integration
 
 on:
+  schedule:
+    - cron: "0 0 * * *"
   push:
     branches: [main]
   pull_request:
     branches: [main]
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -32,20 +35,21 @@ jobs:
           ruff format --check custom_components tests
       - name: Test with branch coverage
         run: >-
-          python -m pytest -q --cov=custom_components.pawfit --cov-branch
+          python -m pytest -q --cov=custom_components.pawfit_cn --cov-branch
           --cov-report=term-missing --cov-report=xml --cov-fail-under=95
       - name: Validate metadata and translations
         run: |
           python - <<'PY'
           import json
           from pathlib import Path
-          root = Path('custom_components/pawfit')
+          root = Path('custom_components/pawfit_cn')
           manifest = json.loads((root / 'manifest.json').read_text())
-          assert manifest['domain'] == 'pawfit'
-          assert manifest['codeowners'] == ['@dansbaker']
+          assert manifest['domain'] == 'pawfit_cn'
+          assert '@dansbaker' in manifest['codeowners']
+          assert '@ericyzhu' in manifest['codeowners']
           assert manifest['config_flow']
           hacs = json.loads(Path('hacs.json').read_text())
-          assert hacs['zip_release'] and hacs['filename'] == 'pawfit.zip'
+          assert hacs['zip_release'] and hacs['filename'] == 'pawfit_cn.zip'
           assert json.loads((root / 'strings.json').read_text()) == json.loads((root / 'translations/en.json').read_text())
           PY
 

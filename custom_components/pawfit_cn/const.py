@@ -1,5 +1,6 @@
 # Domain constant for the Pawfit integration
 DOMAIN = "pawfit_cn"
+VERSION = "1.0.0"
 
 # Mainland China backend used by the 珀飞/Pawfit中文版 app (com.latsen.pawfitcn).
 BASE_URL = "https://api.mypawfit.cn:9000/api/v1/"

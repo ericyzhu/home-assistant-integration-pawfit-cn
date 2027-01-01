@@ -47,14 +47,10 @@ def register_dawarich(
     get_points=200,
     post_points=200,
 ):
-    aioclient_mock.get(
-        f"{base}/api/v1/health", json={"status": "ok"}, status=health
-    )
+    aioclient_mock.get(f"{base}/api/v1/health", json={"status": "ok"}, status=health)
     aioclient_mock.get(f"{base}/api/v1/users/me", json={"id": 1}, status=me)
     aioclient_mock.get(f"{base}/api/v1/points", json=[], status=get_points)
-    aioclient_mock.post(
-        f"{base}/api/v1/points", json={"data": []}, status=post_points
-    )
+    aioclient_mock.post(f"{base}/api/v1/points", json={"data": []}, status=post_points)
 
 
 def device_config(url=DAWARICH_URL, key="test-key", config_id=None):
@@ -109,9 +105,7 @@ async def setup_with_dawarich(hass, pawfit, aioclient_mock, options=None):
 
 async def setup_loaded_entry(hass, pawfit, options=None):
     await hass.config.async_set_time_zone("Europe/London")
-    entry = make_entry(
-        options if options is not None else {CONF_DAWARICH_DEVICES: {}}
-    )
+    entry = make_entry(options if options is not None else {CONF_DAWARICH_DEVICES: {}})
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -495,9 +489,7 @@ async def test_auth_rejection_pauses_auto_sync(hass, freezer, pawfit, aioclient_
     pawfit.zip_points["1001"] = [sample_point(now_ms - 60_000)]
     register_dawarich(aioclient_mock, post_points=401)
     await hass.config.async_set_time_zone("Europe/London")
-    entry = make_entry(
-        options=make_options({"1001": (DAWARICH_URL, "bad")})
-    )
+    entry = make_entry(options=make_options({"1001": (DAWARICH_URL, "bad")}))
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
@@ -513,7 +505,9 @@ async def test_auth_rejection_pauses_auto_sync(hass, freezer, pawfit, aioclient_
     assert len(pawfit.coordinate_queries) == queries
 
 
-async def test_manual_sync_auth_error_is_per_tracker(hass, freezer, pawfit, aioclient_mock):
+async def test_manual_sync_auth_error_is_per_tracker(
+    hass, freezer, pawfit, aioclient_mock
+):
     now_ms = int(time.time() * 1000)
     pawfit.zip_points["1001"] = [sample_point(now_ms - 60_000)]
     entry = await setup_with_dawarich(hass, pawfit, aioclient_mock)
@@ -666,7 +660,9 @@ async def test_manual_sync_failure_and_unloading_branches(
     monkeypatch.setattr(manager, "_async_sync_range", failing)
     result = await manager.async_manual_sync(now - timedelta(hours=1), now)
     assert len(result["trackers"]) == 2
-    assert all(item["ok"] is False and item["error"] == "boom" for item in result["trackers"])
+    assert all(
+        item["ok"] is False and item["error"] == "boom" for item in result["trackers"]
+    )
     manager._stopped = True
     with pytest.raises(HomeAssistantError, match="unloading"):
         await manager.async_manual_sync(now - timedelta(hours=1), now)
@@ -910,15 +906,16 @@ async def test_sync_button_is_integration_level_entity(hass, setup_entry):
     entity_id = await _sync_button_entity_id(hass)
     entity = er.async_get(hass).async_get(entity_id)
     assert entity.device_id is None
-    assert dr.async_get(hass).async_get_device_by_identifier(
-        (DOMAIN, setup_entry.entry_id), setup_entry.entry_id
-    ) is None
+    assert (
+        dr.async_get(hass).async_get_device_by_identifier(
+            (DOMAIN, setup_entry.entry_id), setup_entry.entry_id
+        )
+        is None
+    )
     assert "Pawfit 账号" not in hass.states.get(entity_id).attributes["friendly_name"]
 
 
-async def test_cleanup_removes_old_account_device_and_locate_button(
-    hass, pawfit
-):
+async def test_cleanup_removes_old_account_device_and_locate_button(hass, pawfit):
     from homeassistant.helpers import device_registry as dr
     from homeassistant.helpers import entity_registry as er
 
