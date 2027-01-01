@@ -24,15 +24,16 @@
 
 需要 Home Assistant **2026.9 或更新版本**。
 
-### 通过 HACS 自定义仓库安装
+[![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?repository=home-assistant-integration-pawfit-cn&owner=ericyzhu)
 
-在 HACS 中添加自定义仓库 `https://github.com/ericyzhu/home-assistant-integration-pawfit-cn`（类别选 **Integration**），
-下载后重启 Home Assistant，再到 **设置 → 设备与服务 → 添加集成** 里搜索 **Pawfit Pet Tracker**。
+### 通过 Marketplace 自定义仓库安装
+
+在 Marketplace 中添加自定义仓库 `https://github.com/ericyzhu/home-assistant-integration-pawfit-cn`，
+安装完成后到 **设置 → 设备与服务 → 添加集成** 里搜索 **Pawfit Pet Tracker**。
 
 ### 手动安装
 
-把本仓库的 `custom_components/pawfit_cn` 复制到 Home Assistant 配置目录的 `custom_components` 下，
-重启 Home Assistant 后添加集成。**只能配置一个 Pawfit 账号。**
+把本仓库的 `custom_components/pawfit_cn` 复制到 Home Assistant 配置目录的 `custom_components` 下，重启 Home Assistant 后添加集成。**只能配置一个 Pawfit 账号。**
 
 凭据失效时 HA 会提示重新认证。连接失败和接口返回异常会与密码错误分开报告。
 
