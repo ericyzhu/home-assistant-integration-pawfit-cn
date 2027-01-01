@@ -17,7 +17,7 @@ from homeassistant.util import dt as dt_util
 
 from .pawfit_api import PawfitApiClient
 from .device_tracker import PawfitDataUpdateCoordinator
-from .dawarich import DawarichSyncManager
+from .dawarich import DawarichSyncManager, migrate_legacy_options
 from .const import (
     DAWARICH_MANAGERS,
     DAWARICH_MAX_RANGE_SECONDS,
@@ -41,7 +41,7 @@ SERVICE_SYNC_DAWARICH_SCHEMA = vol.Schema(
 async def _async_handle_sync_dawarich(call):
     """Sync an explicit (at most 7-day) range to Dawarich."""
     managers = call.hass.data.get(DAWARICH_MANAGERS) or {}
-    manager = next((m for m in managers.values() if m.config is not None), None)
+    manager = next((m for m in managers.values() if m.has_config), None)
     if manager is None:
         raise HomeAssistantError("Dawarich sync is not configured")
     now = dt_util.utcnow()
@@ -130,6 +130,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Store coordinator in hass.data for platforms to use
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+
+    # Old account-level Dawarich options apply once to the devices present now.
+    migrate_legacy_options(hass, entry, trackers)
 
     # Create the sync manager before platforms so entities can see it.
     manager = DawarichSyncManager(hass, entry, coordinator)

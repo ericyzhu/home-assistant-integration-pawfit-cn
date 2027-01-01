@@ -47,13 +47,12 @@ class PawfitDawarichSyncButton(ButtonEntity):
         self._coordinator = coordinator
         self._entry = entry
         self._attr_unique_id = f"{entry.entry_id}_sync_dawarich"
-        tracker = coordinator.trackers[0] if coordinator.trackers else None
-        if isinstance(tracker, dict):
-            self._attr_device_info = {
-                "identifiers": {(DOMAIN, str(tracker["tracker_id"]))},
-                "name": tracker.get("name") or str(tracker["tracker_id"]),
-                "model": tracker.get("model", "Unknown"),
-            }
+        self._attr_device_info = {
+            "identifiers": {(DOMAIN, entry.entry_id)},
+            "name": entry.title,
+            "manufacturer": "Pawfit",
+            "model": "Pawfit Account",
+        }
 
     def _manager(self):
         return (self.hass.data.get(DAWARICH_MANAGERS) or {}).get(self._entry.entry_id)
@@ -64,12 +63,12 @@ class PawfitDawarichSyncButton(ButtonEntity):
         return bool(
             self._coordinator.last_update_success
             and manager is not None
-            and manager.config is not None
+            and manager.has_config
         )
 
     async def async_press(self):
         manager = self._manager()
-        if manager is None or manager.config is None:
+        if manager is None or not manager.has_config:
             raise HomeAssistantError("Dawarich sync is not configured")
         now = dt_util.utcnow()
         await manager.async_manual_sync(

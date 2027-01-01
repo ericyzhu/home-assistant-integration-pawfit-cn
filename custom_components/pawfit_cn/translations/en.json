@@ -114,19 +114,37 @@
     "step": {
       "init": {
         "title": "Dawarich sync",
-        "description": "Export Pawfit track points to a self-hosted Dawarich instance. Leave both fields empty to disable syncing.",
+        "description": "Choose a device to configure its Dawarich account. Each device has one Dawarich account; unconfigured devices are skipped.",
+        "data": {
+          "tracker_id": "Device"
+        }
+      },
+      "tracker": {
+        "title": "Dawarich sync",
+        "description": "Configure Dawarich for {device}. Leave the API key empty to keep the current key.",
         "data": {
           "dawarich_url": "Dawarich URL",
-          "dawarich_api_key": "Dawarich API key"
+          "dawarich_api_key": "Dawarich API key",
+          "dawarich_enabled": "Enable sync for this device"
+        },
+        "data_description": {
+          "dawarich_api_key": "Stored keys are never shown. Leave empty to keep the saved key."
         }
       }
+    },
+    "device": {
+      "configured": "Configured",
+      "unconfigured": "Not configured"
     },
     "error": {
       "invalid_auth": "Dawarich rejected this API key.",
       "cannot_connect": "Cannot connect to Dawarich. Check the URL and try again.",
       "invalid_response": "Dawarich returned an unexpected response.",
       "invalid_url": "Enter a full URL starting with http:// or https://.",
-      "incomplete": "Enter both the URL and the API key, or leave both empty to disable syncing."
+      "incomplete": "Enter the URL and API key when sync is enabled. A blank API key only reuses the saved key."
+    },
+    "abort": {
+      "no_devices": "The Pawfit account has no devices yet."
     }
   },
   "services": {

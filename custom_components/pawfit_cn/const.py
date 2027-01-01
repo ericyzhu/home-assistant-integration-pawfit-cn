@@ -34,6 +34,8 @@ STALE_AFTER_SECONDS = 15 * 60
 # --- Dawarich export (fork change) ---------------------------------------
 CONF_DAWARICH_URL = "dawarich_url"
 CONF_DAWARICH_API_KEY = "dawarich_api_key"
+CONF_DAWARICH_DEVICES = "dawarich_devices"
+CONF_DAWARICH_ENABLED = "dawarich_enabled"
 SERVICE_SYNC_DAWARICH = "sync_dawarich"
 # Automatic sync re-reads the last hour every 15 minutes. The overlap absorbs
 # late-arriving points, failed runs and short outages; Dawarich deduplicates

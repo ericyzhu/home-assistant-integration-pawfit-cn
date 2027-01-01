@@ -114,19 +114,37 @@
     "step": {
       "init": {
         "title": "Dawarich 同步",
-        "description": "将 Pawfit 轨迹点导出到自托管的 Dawarich。两项都留空即可停用同步。",
+        "description": "选择要配置 Dawarich 账号的设备。每个设备只能设置一个 Dawarich 账号；未配置的设备同步时会跳过。",
+        "data": {
+          "tracker_id": "设备"
+        }
+      },
+      "tracker": {
+        "title": "Dawarich 同步",
+        "description": "为 {device} 配置 Dawarich 账号。API Key 留空表示保持现有 Key。",
         "data": {
           "dawarich_url": "Dawarich 地址",
-          "dawarich_api_key": "Dawarich API Key"
+          "dawarich_api_key": "Dawarich API Key",
+          "dawarich_enabled": "启用此设备的同步"
+        },
+        "data_description": {
+          "dawarich_api_key": "已保存的 Key 不会回显，留空即保持不变。"
         }
       }
+    },
+    "device": {
+      "configured": "已配置",
+      "unconfigured": "未配置"
     },
     "error": {
       "invalid_auth": "Dawarich 拒绝了该 API Key。",
       "cannot_connect": "无法连接 Dawarich，请检查地址后重试。",
       "invalid_response": "Dawarich 返回了意外的响应。",
       "invalid_url": "请填写以 http:// 或 https:// 开头的完整地址。",
-      "incomplete": "请同时填写地址和 API Key，或两项都留空以停用同步。"
+      "incomplete": "启用同步时请填写地址和 API Key；API Key 留空仅表示保持已保存的 Key。"
+    },
+    "abort": {
+      "no_devices": "该 Pawfit 账号下还没有设备。"
     }
   },
   "services": {

@@ -12,6 +12,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.pawfit_cn.const import (
     CONF_DAWARICH_API_KEY,
+    CONF_DAWARICH_DEVICES,
+    CONF_DAWARICH_ENABLED,
     CONF_DAWARICH_URL,
     DOMAIN,
 )
@@ -29,6 +31,7 @@ from custom_components.pawfit_cn.dawarich import (
 from custom_components.pawfit_cn.helpers import gcj02_to_wgs84
 
 DAWARICH_URL = "https://dawarich.example"
+OTHER_DAWARICH_URL = "https://other-dawarich.example"
 DAWARICH_MANAGERS = f"{DOMAIN}_dawarich_managers"
 # A GCJ-02 point like the CN backend returns.
 GCJ_LAT = 22.51307054734342
@@ -36,16 +39,39 @@ GCJ_LON = 113.9316037334092
 
 
 def register_dawarich(
-    aioclient_mock, *, health=200, me=200, get_points=200, post_points=200
+    aioclient_mock,
+    *,
+    base=DAWARICH_URL,
+    health=200,
+    me=200,
+    get_points=200,
+    post_points=200,
 ):
     aioclient_mock.get(
-        f"{DAWARICH_URL}/api/v1/health", json={"status": "ok"}, status=health
+        f"{base}/api/v1/health", json={"status": "ok"}, status=health
     )
-    aioclient_mock.get(f"{DAWARICH_URL}/api/v1/users/me", json={"id": 1}, status=me)
-    aioclient_mock.get(f"{DAWARICH_URL}/api/v1/points", json=[], status=get_points)
+    aioclient_mock.get(f"{base}/api/v1/users/me", json={"id": 1}, status=me)
+    aioclient_mock.get(f"{base}/api/v1/points", json=[], status=get_points)
     aioclient_mock.post(
-        f"{DAWARICH_URL}/api/v1/points", json={"data": []}, status=post_points
+        f"{base}/api/v1/points", json={"data": []}, status=post_points
     )
+
+
+def device_config(url=DAWARICH_URL, key="test-key", config_id=None):
+    return {
+        "url": url,
+        "api_key": key,
+        "config_id": config_id or f"cfg-{url}-{key}",
+    }
+
+
+def make_options(devices):
+    return {
+        CONF_DAWARICH_DEVICES: {
+            str(tid): device_config(*cfg) if isinstance(cfg, tuple) else cfg
+            for tid, cfg in devices.items()
+        }
+    }
 
 
 def make_entry(options=None):
@@ -64,10 +90,27 @@ def make_entry(options=None):
 async def setup_with_dawarich(hass, pawfit, aioclient_mock, options=None):
     await hass.config.async_set_time_zone("Europe/London")
     register_dawarich(aioclient_mock)
+    register_dawarich(aioclient_mock, base=OTHER_DAWARICH_URL)
     entry = make_entry(
         options
         if options is not None
-        else {CONF_DAWARICH_URL: DAWARICH_URL, CONF_DAWARICH_API_KEY: "test-key"}
+        else make_options(
+            {
+                "1001": (DAWARICH_URL, "test-key"),
+                "1002": (DAWARICH_URL, "test-key"),
+            }
+        )
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def setup_loaded_entry(hass, pawfit, options=None):
+    await hass.config.async_set_time_zone("Europe/London")
+    entry = make_entry(
+        options if options is not None else {CONF_DAWARICH_DEVICES: {}}
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -185,74 +228,133 @@ async def test_unconfigured_entry_makes_no_requests_and_service_errors(
     await hass.async_block_till_done()
     assert pawfit.count("listcoordinatezip") == 0
     manager = hass.data[DAWARICH_MANAGERS][setup_entry.entry_id]
-    assert manager.config is None
+    assert manager.has_config is False
     with pytest.raises(HomeAssistantError, match="not configured"):
         await hass.services.async_call(
             DOMAIN, "sync_dawarich", {}, blocking=True, return_response=True
         )
 
 
-async def test_options_flow_validates_and_saves(hass, aioclient_mock):
-    entry = make_entry()
-    entry.add_to_hass(hass)
+async def test_options_flow_validates_and_saves(hass, pawfit, aioclient_mock):
+    entry = await setup_loaded_entry(hass, pawfit)
     register_dawarich(aioclient_mock)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == "form" and result["step_id"] == "init"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"tracker_id": "1001"}
+    )
+    assert result["type"] == "form" and result["step_id"] == "tracker"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
         {
             CONF_DAWARICH_URL: DAWARICH_URL + "/api/v1/",
             CONF_DAWARICH_API_KEY: "test-key",
+            CONF_DAWARICH_ENABLED: True,
         },
     )
     assert result["type"] == "create_entry"
-    assert entry.options == {
-        CONF_DAWARICH_URL: DAWARICH_URL,
-        CONF_DAWARICH_API_KEY: "test-key",
+    devices = entry.options[CONF_DAWARICH_DEVICES]
+    assert set(devices) == {"1001"}
+    saved = devices["1001"]
+    assert saved["url"] == DAWARICH_URL
+    assert saved["api_key"] == "test-key"
+    assert saved["config_id"]
+    assert CONF_DAWARICH_URL not in entry.options
+    assert CONF_DAWARICH_API_KEY not in entry.options
+
+
+async def test_options_flow_keeps_key_and_config_id_when_url_unchanged(
+    hass, pawfit, aioclient_mock
+):
+    existing = make_options({"1001": (DAWARICH_URL, "saved-key", "cfg-1")})
+    entry = await setup_loaded_entry(hass, pawfit, options=existing)
+    register_dawarich(aioclient_mock)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"tracker_id": "1001"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_DAWARICH_URL: DAWARICH_URL,
+            CONF_DAWARICH_API_KEY: "",
+            CONF_DAWARICH_ENABLED: True,
+        },
+    )
+    assert result["type"] == "create_entry"
+    saved = entry.options[CONF_DAWARICH_DEVICES]["1001"]
+    assert saved == {
+        "url": DAWARICH_URL,
+        "api_key": "saved-key",
+        "config_id": "cfg-1",
     }
 
 
-async def test_options_flow_rejects_bad_key_incomplete_and_empty_disables(
-    hass, aioclient_mock
+async def test_options_flow_rejects_bad_key_incomplete_invalid_url_and_disables(
+    hass, pawfit, aioclient_mock
 ):
-    entry = make_entry()
-    entry.add_to_hass(hass)
+    entry = await setup_loaded_entry(hass, pawfit)
     register_dawarich(aioclient_mock, me=401)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"tracker_id": "1001"}
+    )
+    result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_DAWARICH_URL: DAWARICH_URL, CONF_DAWARICH_API_KEY: "bad"},
+        {
+            CONF_DAWARICH_URL: DAWARICH_URL,
+            CONF_DAWARICH_API_KEY: "bad",
+            CONF_DAWARICH_ENABLED: True,
+        },
     )
     assert result["type"] == "form"
     assert result["errors"] == {"base": "invalid_auth"}
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_DAWARICH_URL: DAWARICH_URL, CONF_DAWARICH_API_KEY: ""},
+        {
+            CONF_DAWARICH_URL: DAWARICH_URL,
+            CONF_DAWARICH_API_KEY: "",
+            CONF_DAWARICH_ENABLED: True,
+        },
     )
     assert result["errors"] == {"base": "incomplete"}
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_DAWARICH_URL: "not a url", CONF_DAWARICH_API_KEY: "k"},
+        {
+            CONF_DAWARICH_URL: "not a url",
+            CONF_DAWARICH_API_KEY: "k",
+            CONF_DAWARICH_ENABLED: True,
+        },
     )
     assert result["errors"] == {"base": "invalid_url"}
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_DAWARICH_URL: "", CONF_DAWARICH_API_KEY: ""},
+        {
+            CONF_DAWARICH_URL: DAWARICH_URL,
+            CONF_DAWARICH_API_KEY: "",
+            CONF_DAWARICH_ENABLED: False,
+        },
     )
     assert result["type"] == "create_entry"
-    assert entry.options == {CONF_DAWARICH_URL: "", CONF_DAWARICH_API_KEY: ""}
+    assert entry.options[CONF_DAWARICH_DEVICES] == {}
 
 
-async def test_options_flow_cannot_connect(hass, aioclient_mock):
-    entry = make_entry()
-    entry.add_to_hass(hass)
+async def test_options_flow_cannot_connect(hass, pawfit, aioclient_mock):
+    entry = await setup_loaded_entry(hass, pawfit)
     aioclient_mock.get(
         f"{DAWARICH_URL}/api/v1/health", exc=aiohttp.ClientConnectionError("down")
     )
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"tracker_id": "1001"}
+    )
+    result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_DAWARICH_URL: DAWARICH_URL, CONF_DAWARICH_API_KEY: "k"},
+        {
+            CONF_DAWARICH_URL: DAWARICH_URL,
+            CONF_DAWARICH_API_KEY: "k",
+            CONF_DAWARICH_ENABLED: True,
+        },
     )
     assert result["errors"] == {"base": "cannot_connect"}
 
@@ -279,8 +381,9 @@ async def test_initial_setup_backfills_seven_days_and_enables_auto_sync(
     # Backfill covers [now - 7 days, now] in contiguous 24 h chunks.
     assert abs(ends[-1] - now_ms) < 5_000
     assert abs((ends[-1] - starts[0]) - 7 * 24 * 3_600_000) < 5_000
-    assert manager._state["backfill_done"] is True
-    assert manager._state["last_error"] is None
+    assert manager._state["trackers"]["1001"]["backfill_done"] is True
+    assert manager._state["trackers"]["1001"]["last_error"] is None
+    assert manager._state["trackers"]["1002"]["backfill_done"] is True
 
     posted = posted_locations(aioclient_mock)
     assert len(posted) == 1
@@ -314,9 +417,10 @@ async def test_backfill_resumes_after_failure(hass, freezer, pawfit, aioclient_m
     pawfit.fail_coordinates = True
     entry = await setup_with_dawarich(hass, pawfit, aioclient_mock)
     manager = hass.data[DAWARICH_MANAGERS][entry.entry_id]
-    assert manager._state["backfill_done"] is False
-    assert manager._state["backfill_cursor"] == manager._state["backfill_start"]
-    assert manager._state["last_error"] is not None
+    assert manager._state["trackers"]["1001"]["backfill_done"] is False
+    state = manager._state["trackers"]["1001"]
+    assert state["backfill_cursor"] == state["backfill_start"]
+    assert state["last_error"] is not None
     first_queries = len(pawfit.coordinate_queries)
     assert first_queries > 0
     pawfit.fail_coordinates = False
@@ -326,7 +430,7 @@ async def test_backfill_resumes_after_failure(hass, freezer, pawfit, aioclient_m
 
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
-    assert manager._state["backfill_done"] is True
+    assert manager._state["trackers"]["1001"]["backfill_done"] is True
     assert len([q for q in pawfit.coordinate_queries if q["tracker"] == "1001"]) >= 8
 
 
@@ -344,7 +448,12 @@ async def test_manual_sync_range_and_validation(hass, freezer, pawfit, aioclient
         blocking=True,
         return_response=True,
     )
-    assert result["trackers"] == 2
+    assert len(result["trackers"]) == 2
+    by_tid = {item["tracker_id"]: item for item in result["trackers"]}
+    assert by_tid["1001"]["fetched"] == 1
+    assert by_tid["1001"]["pushed"] == 1
+    assert by_tid["1001"]["name"] == "Tom"
+    assert by_tid["1002"]["fetched"] == 0
     assert result["fetched"] == 1
     assert result["pushed"] == 1
     assert len([q for q in pawfit.coordinate_queries if q["tracker"] == "1001"]) == 1
@@ -355,7 +464,7 @@ async def test_manual_sync_range_and_validation(hass, freezer, pawfit, aioclient
     result = await hass.services.async_call(
         DOMAIN, "sync_dawarich", {}, blocking=True, return_response=True
     )
-    assert result["trackers"] == 2
+    assert len(result["trackers"]) == 2
     q = [q for q in pawfit.coordinate_queries if q["tracker"] == "1001"][0]
     assert int(q["end"]) - int(q["start"]) <= 7 * 24 * 3_600_000
 
@@ -387,14 +496,14 @@ async def test_auth_rejection_pauses_auto_sync(hass, freezer, pawfit, aioclient_
     register_dawarich(aioclient_mock, post_points=401)
     await hass.config.async_set_time_zone("Europe/London")
     entry = make_entry(
-        options={CONF_DAWARICH_URL: DAWARICH_URL, CONF_DAWARICH_API_KEY: "bad"}
+        options=make_options({"1001": (DAWARICH_URL, "bad")})
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     manager = hass.data[DAWARICH_MANAGERS][entry.entry_id]
-    assert manager._auth_paused is True
-    assert "rejected" in manager._state["last_error"]
+    assert manager._auth_paused == {"1001"}
+    assert "rejected" in manager._state["trackers"]["1001"]["last_error"]
     queries = len(pawfit.coordinate_queries)
     freezer.tick(15 * 60)
     from pytest_homeassistant_custom_component.common import async_fire_time_changed
@@ -404,7 +513,7 @@ async def test_auth_rejection_pauses_auto_sync(hass, freezer, pawfit, aioclient_
     assert len(pawfit.coordinate_queries) == queries
 
 
-async def test_manual_sync_auth_error_surfaces(hass, freezer, pawfit, aioclient_mock):
+async def test_manual_sync_auth_error_is_per_tracker(hass, freezer, pawfit, aioclient_mock):
     now_ms = int(time.time() * 1000)
     pawfit.zip_points["1001"] = [sample_point(now_ms - 60_000)]
     entry = await setup_with_dawarich(hass, pawfit, aioclient_mock)
@@ -413,16 +522,19 @@ async def test_manual_sync_auth_error_surfaces(hass, freezer, pawfit, aioclient_
         if mock.method.lower() == "post":
             mock.status = 401
     now = dt_util.utcnow()
-    with pytest.raises(HomeAssistantError, match="rejected the API key"):
-        await hass.services.async_call(
-            DOMAIN,
-            "sync_dawarich",
-            {"start": (now - timedelta(hours=1)).isoformat(), "end": now.isoformat()},
-            blocking=True,
-            return_response=True,
-        )
+    result = await hass.services.async_call(
+        DOMAIN,
+        "sync_dawarich",
+        {"start": (now - timedelta(hours=1)).isoformat(), "end": now.isoformat()},
+        blocking=True,
+        return_response=True,
+    )
+    by_tid = {item["tracker_id"]: item for item in result["trackers"]}
+    assert by_tid["1001"]["ok"] is False
+    assert "rejected" in by_tid["1001"]["error"]
+    assert by_tid["1002"]["ok"] is True
     manager = hass.data[DAWARICH_MANAGERS][entry.entry_id]
-    assert manager._auth_paused is True
+    assert manager._auth_paused == {"1001"}
 
 
 async def test_validation_endpoint_status_errors(hass, aioclient_mock):
@@ -509,18 +621,20 @@ async def test_tick_records_failure_and_unexpected_errors(
 ):
     entry = await setup_with_dawarich(hass, pawfit, aioclient_mock)
     manager = hass.data[DAWARICH_MANAGERS][entry.entry_id]
+    cfg = manager.device_configs["1001"]
+    state = manager._tracker_state("1001", cfg)
     await manager._record_result(
-        {"ok": False, "fetched": 0, "pushed": 0, "error": None}
+        "1001", state, {"ok": False, "fetched": 0, "pushed": 0, "error": None}
     )
-    assert manager._state["last_error"] == "Dawarich sync failed"
-    manager._state["backfill_done"] = False
+    assert state["last_error"] == "Dawarich sync failed"
+    state["backfill_done"] = False
 
-    async def boom(cfg, now):
+    async def boom(tracker_id, cfg, state, now):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(manager, "_async_backfill", boom)
+    monkeypatch.setattr(manager, "_async_backfill_tracker", boom)
     await manager._async_tick()
-    assert manager._state["last_error"] == "Dawarich sync failed"
+    assert manager._state["trackers"]["1001"]["last_error"] == "Dawarich sync failed"
 
 
 async def test_auto_sync_expands_window_after_a_gap(
@@ -546,12 +660,13 @@ async def test_manual_sync_failure_and_unloading_branches(
     manager = hass.data[DAWARICH_MANAGERS][entry.entry_id]
     now = dt_util.utcnow()
 
-    async def failing(cfg, start, end, retries=1):
+    async def failing(tracker_id, cfg, start, end, retries=1):
         return {"ok": False, "fetched": 0, "pushed": 0, "error": "boom"}
 
     monkeypatch.setattr(manager, "_async_sync_range", failing)
-    with pytest.raises(HomeAssistantError, match="boom"):
-        await manager.async_manual_sync(now - timedelta(hours=1), now)
+    result = await manager.async_manual_sync(now - timedelta(hours=1), now)
+    assert len(result["trackers"]) == 2
+    assert all(item["ok"] is False and item["error"] == "boom" for item in result["trackers"])
     manager._stopped = True
     with pytest.raises(HomeAssistantError, match="unloading"):
         await manager.async_manual_sync(now - timedelta(hours=1), now)
@@ -572,13 +687,13 @@ async def test_shutdown_cancels_running_tick(
     manager = hass.data[DAWARICH_MANAGERS][entry.entry_id]
     started = asyncio.Event()
 
-    async def hang(cfg, now):
+    async def hang(tracker_id, cfg, state, now):
         started.set()
         await asyncio.sleep(3600)
         return True
 
-    monkeypatch.setattr(manager, "_async_backfill", hang)
-    manager._state["backfill_done"] = False
+    monkeypatch.setattr(manager, "_async_backfill_tracker", hang)
+    manager._state["trackers"]["1001"]["backfill_done"] = False
     manager._schedule_tick()
     await started.wait()
     manager._schedule_tick()  # already running: ignored
@@ -604,7 +719,7 @@ async def test_service_naive_and_future_times(hass, freezer, pawfit, aioclient_m
         blocking=True,
         return_response=True,
     )
-    assert result["trackers"] == 2
+    assert len(result["trackers"]) == 2
     q = [q for q in pawfit.coordinate_queries if q["tracker"] == "1001"][-1]
     assert abs(int(q["end"]) - int(time.time() * 1000)) < 60_000
     # Without return_response the handler returns None.
@@ -615,7 +730,7 @@ async def test_service_naive_and_future_times(hass, freezer, pawfit, aioclient_m
         blocking=True,
     )
     manager = hass.data[DAWARICH_MANAGERS][entry.entry_id]
-    assert manager.config is not None
+    assert manager.has_config is True
 
 
 async def test_options_update_reloads_entry(hass, freezer, pawfit, aioclient_mock):
@@ -623,29 +738,181 @@ async def test_options_update_reloads_entry(hass, freezer, pawfit, aioclient_moc
     old_manager = hass.data[DAWARICH_MANAGERS][entry.entry_id]
     hass.config_entries.async_update_entry(
         entry,
-        options={
-            CONF_DAWARICH_URL: DAWARICH_URL,
-            CONF_DAWARICH_API_KEY: "new-key",
-        },
+        options=make_options({"1001": (DAWARICH_URL, "new-key")}),
     )
     await hass.async_block_till_done()
     new_manager = hass.data[DAWARICH_MANAGERS][entry.entry_id]
     assert new_manager is not old_manager
-    assert new_manager.config == (DAWARICH_URL, "new-key")
+    assert new_manager.device_configs["1001"]["api_key"] == "new-key"
 
 
-async def test_options_flow_invalid_response(hass, aioclient_mock):
-    entry = make_entry()
-    entry.add_to_hass(hass)
+async def test_options_flow_invalid_response(hass, pawfit, aioclient_mock):
+    entry = await setup_loaded_entry(hass, pawfit)
     aioclient_mock.get(f"{DAWARICH_URL}/api/v1/health", json={"status": "ok"})
     aioclient_mock.get(f"{DAWARICH_URL}/api/v1/users/me", json={"id": 1})
     aioclient_mock.get(f"{DAWARICH_URL}/api/v1/points", json=[], status=500)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"tracker_id": "1001"}
+    )
+    result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_DAWARICH_URL: DAWARICH_URL, CONF_DAWARICH_API_KEY: "k"},
+        {
+            CONF_DAWARICH_URL: DAWARICH_URL,
+            CONF_DAWARICH_API_KEY: "k",
+            CONF_DAWARICH_ENABLED: True,
+        },
     )
     assert result["errors"] == {"base": "invalid_response"}
+
+
+async def test_legacy_account_options_migrate_to_current_devices(
+    hass, pawfit, aioclient_mock
+):
+    register_dawarich(aioclient_mock)
+    await hass.config.async_set_time_zone("Europe/London")
+    entry = make_entry(
+        options={
+            CONF_DAWARICH_URL: DAWARICH_URL,
+            CONF_DAWARICH_API_KEY: "legacy-key",
+        }
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    devices = entry.options[CONF_DAWARICH_DEVICES]
+    assert set(devices) == {"1001", "1002"}
+    for saved in devices.values():
+        assert saved["url"] == DAWARICH_URL
+        assert saved["api_key"] == "legacy-key"
+        assert saved["config_id"]
+    assert CONF_DAWARICH_URL not in entry.options
+    assert CONF_DAWARICH_API_KEY not in entry.options
+    manager = hass.data[DAWARICH_MANAGERS][entry.entry_id]
+    assert manager.has_config is True
+
+
+async def test_unconfigured_tracker_is_skipped_by_auto_and_manual_sync(
+    hass, freezer, pawfit, aioclient_mock
+):
+    now_ms = int(time.time() * 1000)
+    pawfit.zip_points["1001"] = [sample_point(now_ms - 7_200_000)]
+    pawfit.zip_points["1002"] = [sample_point(now_ms - 7_200_000)]
+    options = make_options({"1001": (DAWARICH_URL, "test-key")})
+    await setup_with_dawarich(hass, pawfit, aioclient_mock, options=options)
+    assert not [q for q in pawfit.coordinate_queries if q["tracker"] == "1002"]
+
+    pawfit.coordinate_queries.clear()
+    now = dt_util.utcnow()
+    result = await hass.services.async_call(
+        DOMAIN,
+        "sync_dawarich",
+        {
+            "start": (now - timedelta(days=1)).isoformat(),
+            "end": now.isoformat(),
+        },
+        blocking=True,
+        return_response=True,
+    )
+    by_tid = {item["tracker_id"]: item for item in result["trackers"]}
+    assert by_tid["1001"]["skipped"] is False
+    assert by_tid["1001"]["ok"] is True
+    assert by_tid["1002"]["skipped"] is True
+    assert by_tid["1002"]["ok"] is True
+    assert not [q for q in pawfit.coordinate_queries if q["tracker"] == "1002"]
+
+
+async def test_each_tracker_pushes_to_its_own_dawarich_account(
+    hass, freezer, pawfit, aioclient_mock
+):
+    now_ms = int(time.time() * 1000)
+    pawfit.zip_points["1001"] = [sample_point(now_ms - 7_200_000)]
+    pawfit.zip_points["1002"] = [sample_point(now_ms - 7_200_000)]
+    options = make_options(
+        {
+            "1001": (DAWARICH_URL, "key-one"),
+            "1002": (OTHER_DAWARICH_URL, "key-two"),
+        }
+    )
+    await setup_with_dawarich(hass, pawfit, aioclient_mock, options=options)
+    posts = {}
+    for method, url, data, headers in aioclient_mock.mock_calls:
+        if method.lower() == "post" and str(url).endswith("/api/v1/points"):
+            posts.setdefault(str(url), set()).add(headers["Authorization"])
+    assert posts[f"{DAWARICH_URL}/api/v1/points"] == {"Bearer key-one"}
+    assert posts[f"{OTHER_DAWARICH_URL}/api/v1/points"] == {"Bearer key-two"}
+
+
+async def test_one_tracker_auth_failure_does_not_pause_another(
+    hass, freezer, pawfit, aioclient_mock
+):
+    now_ms = int(time.time() * 1000)
+    pawfit.zip_points["1001"] = [sample_point(now_ms - 7_200_000)]
+    pawfit.zip_points["1002"] = [sample_point(now_ms - 7_200_000)]
+    register_dawarich(aioclient_mock, post_points=401)
+    register_dawarich(aioclient_mock, base=OTHER_DAWARICH_URL, post_points=200)
+    await hass.config.async_set_time_zone("Europe/London")
+    entry = make_entry(
+        options=make_options(
+            {
+                "1001": (DAWARICH_URL, "bad"),
+                "1002": (OTHER_DAWARICH_URL, "good"),
+            }
+        )
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    manager = hass.data[DAWARICH_MANAGERS][entry.entry_id]
+    assert manager._auth_paused == {"1001"}
+    assert "rejected" in manager._state["trackers"]["1001"]["last_error"]
+    assert manager._state["trackers"]["1002"]["last_error"] is None
+    assert manager._state["trackers"]["1002"]["backfill_done"] is True
+
+    pawfit.coordinate_queries.clear()
+    freezer.tick(15 * 60)
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert not [q for q in pawfit.coordinate_queries if q["tracker"] == "1001"]
+    assert [q for q in pawfit.coordinate_queries if q["tracker"] == "1002"]
+
+
+def test_config_change_resets_only_that_trackers_state(hass):
+    # This is exercised synchronously on the manager state helper.
+    from custom_components.pawfit_cn.dawarich import DawarichSyncManager
+
+    entry = make_entry()
+    coordinator = type(
+        "Coordinator",
+        (),
+        {"trackers": [{"tracker_id": 1001}, {"tracker_id": 1002}]},
+    )()
+    manager = DawarichSyncManager(hass, entry, coordinator)
+    cfg1 = device_config(DAWARICH_URL, "one", "one-id")
+    cfg2 = device_config(OTHER_DAWARICH_URL, "two", "two-id")
+    state1 = manager._tracker_state("1001", cfg1)
+    state2 = manager._tracker_state("1002", cfg2)
+    state1["backfill_done"] = True
+    state2["last_success"] = 123
+    changed = manager._tracker_state(
+        "1001", device_config(DAWARICH_URL, "one", "one-new-id")
+    )
+    assert "backfill_done" not in changed
+    assert manager._tracker_state("1002", cfg2)["last_success"] == 123
+
+
+async def test_sync_button_belongs_to_account_device(hass, setup_entry):
+    from homeassistant.helpers import device_registry as dr
+    from homeassistant.helpers import entity_registry as er
+
+    entity_id = await _sync_button_entity_id(hass)
+    entity = er.async_get(hass).async_get(entity_id)
+    device = dr.async_get(hass).async_get(entity.device_id)
+    assert (DOMAIN, setup_entry.entry_id) in device.identifiers
+    assert (DOMAIN, "1001") not in device.identifiers
+    assert device.manufacturer == "Pawfit"
 
 
 async def _sync_button_entity_id(hass):

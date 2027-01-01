@@ -6,8 +6,10 @@ window is safe. Pawfit only serves the last seven days of track points.
 """
 
 import asyncio
+import hashlib
 import logging
 import math
+import uuid
 from datetime import timedelta
 from urllib.parse import urlsplit, urlunsplit
 
@@ -21,6 +23,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_DAWARICH_API_KEY,
+    CONF_DAWARICH_DEVICES,
     CONF_DAWARICH_URL,
     DAWARICH_AUTO_WINDOW_SECONDS,
     DAWARICH_BACKFILL_CHUNK_SECONDS,
@@ -69,6 +72,33 @@ def normalize_dawarich_url(url):
     if path.endswith(suffix):
         path = path[: -len(suffix)]
     return urlunsplit((parts.scheme, parts.netloc, path, "", "")).rstrip("/")
+
+
+def migrate_legacy_options(hass, entry, trackers):
+    """Move account-level Dawarich credentials to per-tracker options once."""
+    options = dict(entry.options or {})
+    if CONF_DAWARICH_DEVICES in options:
+        return
+    if CONF_DAWARICH_URL not in options and CONF_DAWARICH_API_KEY not in options:
+        return
+    url = (options.get(CONF_DAWARICH_URL) or "").strip().rstrip("/")
+    key = (options.get(CONF_DAWARICH_API_KEY) or "").strip()
+    devices = {}
+    if url and key:
+        for tracker in trackers:
+            tid = str(tracker["tracker_id"])
+            devices[tid] = {
+                "url": url,
+                "api_key": key,
+                "config_id": uuid.uuid4().hex,
+            }
+    new_options = {
+        k: v
+        for k, v in options.items()
+        if k not in (CONF_DAWARICH_URL, CONF_DAWARICH_API_KEY)
+    }
+    new_options[CONF_DAWARICH_DEVICES] = devices
+    hass.config_entries.async_update_entry(entry, options=new_options)
 
 
 async def async_validate_dawarich(session, url, api_key):
@@ -194,17 +224,23 @@ def _safe_error(err):
 class DawarichSyncManager:
     """Periodic + manual export of Pawfit track points to Dawarich."""
 
+    STATE_VERSION = 2
+
     def __init__(self, hass, entry, coordinator):
         self.hass = hass
         self.entry = entry
         self.coordinator = coordinator
         self._store = Store(hass, 1, f"{DOMAIN}.dawarich.{entry.entry_id}")
-        self._state = {}
+        self._state = self._empty_state()
         self._unsub = None
         self._tick_task = None
         self._lock = asyncio.Lock()
-        self._auth_paused = False
+        self._auth_paused = set()
         self._stopped = False
+
+    @classmethod
+    def _empty_state(cls):
+        return {"version": cls.STATE_VERSION, "trackers": {}}
 
     @property
     def trackers(self):
@@ -219,20 +255,74 @@ class DawarichSyncManager:
         return async_get_clientsession(self.hass)
 
     @property
-    def config(self):
-        options = self.entry.options or {}
-        url = (options.get(CONF_DAWARICH_URL) or "").strip().rstrip("/")
-        key = (options.get(CONF_DAWARICH_API_KEY) or "").strip()
-        return (url, key) if url and key else None
+    def device_configs(self):
+        raw = (self.entry.options or {}).get(CONF_DAWARICH_DEVICES)
+        if not isinstance(raw, dict):
+            return {}
+        configs = {}
+        for tracker_id, cfg in raw.items():
+            if not isinstance(cfg, dict):
+                continue
+            url = (cfg.get("url") or "").strip().rstrip("/")
+            key = (cfg.get("api_key") or "").strip()
+            if not url or not key:
+                continue
+            configs[str(tracker_id)] = {
+                "url": url,
+                "api_key": key,
+                "config_id": cfg.get("config_id"),
+            }
+        return configs
+
+    @property
+    def has_config(self):
+        configs = self.device_configs
+        return any(str(t["tracker_id"]) in configs for t in self.trackers)
+
+    def _tracker(self, tracker_id):
+        for tracker in self.trackers:
+            if str(tracker["tracker_id"]) == str(tracker_id):
+                return tracker
+        return {}
+
+    def tracker_name(self, tracker_id):
+        tracker = self._tracker(tracker_id)
+        return tracker.get("name") or str(tracker.get("tracker_id", tracker_id))
+
+    @staticmethod
+    def _config_token(cfg):
+        if cfg.get("config_id"):
+            return str(cfg["config_id"])
+        return hashlib.sha256(
+            f"{cfg['url']}\0{cfg['api_key']}".encode()
+        ).hexdigest()
+
+    def _tracker_state(self, tracker_id, cfg):
+        states = self._state.setdefault("trackers", {})
+        state = states.get(tracker_id)
+        if not isinstance(state, dict):
+            state = {}
+        token = self._config_token(cfg)
+        if state.get("config_token") != token:
+            state = {"config_token": token}
+            states[tracker_id] = state
+        return state
 
     async def async_start(self):
-        if self.config is None:
+        if not self.has_config:
             # Disabled: drop old sync progress so the next successful setup
             # counts as a first setup and backfills the last seven days.
             await self._store.async_remove()
+            self._state = self._empty_state()
             return
         stored = await self._store.async_load()
-        self._state = stored if isinstance(stored, dict) else {}
+        if isinstance(stored, dict) and isinstance(stored.get("trackers"), dict):
+            self._state = {
+                "version": self.STATE_VERSION,
+                "trackers": stored["trackers"],
+            }
+        else:
+            self._state = self._empty_state()
         self._unsub = async_track_time_interval(
             self.hass,
             self._handle_interval,
@@ -268,98 +358,130 @@ class DawarichSyncManager:
             _LOGGER.debug("Could not save Dawarich sync state")
 
     async def _async_tick(self):
-        cfg = self.config
-        if cfg is None or self._auth_paused or self._stopped:
+        configs = self.device_configs
+        if not configs or self._stopped:
             return
         async with self._lock:
             now = dt_util.utcnow()
-            try:
-                if not self._state.get("backfill_done"):
-                    # A failed backfill chunk must not block the live window:
-                    # the cursor resumes on the next tick.
-                    await self._async_backfill(cfg, now)
-                    if self._stopped:
-                        return
-                start = now - timedelta(seconds=DAWARICH_AUTO_WINDOW_SECONDS)
-                last = self._state.get("last_success")
-                if isinstance(last, (int, float)):
-                    gap = dt_util.utc_from_timestamp(last) - timedelta(seconds=60)
-                    earliest = now - timedelta(seconds=DAWARICH_MAX_RANGE_SECONDS)
-                    if earliest < gap < start:
-                        start = gap
-                result = await self._async_sync_range(cfg, start, now)
-                await self._record_result(result, end=now)
-            except DawarichAuthError:
-                self._auth_paused = True
-                self._state["last_error"] = "Dawarich rejected the API key"
-                await self._save()
-                _LOGGER.warning("Dawarich sync paused: the API key was rejected")
-            except Exception as err:  # noqa: BLE001 - background task must not crash
-                self._state["last_error"] = _safe_error(err)
-                await self._save()
-                _LOGGER.warning("Dawarich sync failed: %s", type(err).__name__)
+            for tracker in self.trackers:
+                if self._stopped:
+                    return
+                tracker_id = str(tracker["tracker_id"])
+                cfg = configs.get(tracker_id)
+                if cfg is None or tracker_id in self._auth_paused:
+                    continue
+                await self._async_tick_tracker(tracker_id, cfg, now)
 
-    async def _record_result(self, result, end=None):
+    async def _async_tick_tracker(self, tracker_id, cfg, now):
+        state = self._tracker_state(tracker_id, cfg)
+        name = self.tracker_name(tracker_id)
+        try:
+            if not state.get("backfill_done"):
+                # A failed backfill chunk must not block the live window:
+                # the cursor resumes on the next tick.
+                await self._async_backfill_tracker(tracker_id, cfg, state, now)
+                if self._stopped:
+                    return
+            start = now - timedelta(seconds=DAWARICH_AUTO_WINDOW_SECONDS)
+            last = state.get("last_success")
+            if isinstance(last, (int, float)):
+                gap = dt_util.utc_from_timestamp(last) - timedelta(seconds=60)
+                earliest = now - timedelta(seconds=DAWARICH_MAX_RANGE_SECONDS)
+                if earliest < gap < start:
+                    start = gap
+            result = await self._async_sync_range(tracker_id, cfg, start, now)
+            await self._record_result(tracker_id, state, result, end=now)
+        except DawarichAuthError:
+            self._auth_paused.add(tracker_id)
+            state["last_error"] = "Dawarich rejected the API key"
+            await self._save()
+            _LOGGER.warning(
+                "Dawarich sync paused for %s (%s): the API key was rejected",
+                name,
+                tracker_id,
+            )
+        except Exception as err:  # noqa: BLE001 - background task must not crash
+            state["last_error"] = _safe_error(err)
+            await self._save()
+            _LOGGER.warning(
+                "Dawarich sync failed for %s (%s): %s",
+                name,
+                tracker_id,
+                type(err).__name__,
+            )
+
+    async def _record_result(self, tracker_id, state, result, end=None):
         if result["ok"]:
             if end is not None:
-                self._state["last_success"] = end.timestamp()
-            self._state["last_error"] = None
-            self._state["last_pushed"] = result["pushed"]
+                state["last_success"] = end.timestamp()
+            state["last_error"] = None
+            state["last_pushed"] = result["pushed"]
             if result["pushed"]:
                 _LOGGER.debug(
-                    "Dawarich sync pushed %d of %d points",
+                    "Dawarich sync pushed %d of %d points for %s (%s)",
                     result["pushed"],
                     result["fetched"],
+                    self.tracker_name(tracker_id),
+                    tracker_id,
                 )
         else:
-            self._state["last_error"] = result.get("error") or "Dawarich sync failed"
-            _LOGGER.warning("Dawarich sync failed: %s", self._state["last_error"])
+            state["last_error"] = result.get("error") or "Dawarich sync failed"
+            _LOGGER.warning(
+                "Dawarich sync failed for %s (%s): %s",
+                self.tracker_name(tracker_id),
+                tracker_id,
+                state["last_error"],
+            )
         await self._save()
 
-    async def _async_backfill(self, cfg, now):
-        end_ms = self._state.get("backfill_end")
+    async def _async_backfill_tracker(self, tracker_id, cfg, state, now):
+        end_ms = state.get("backfill_end")
         if not isinstance(end_ms, (int, float)):
             end_ms = int(now.timestamp() * 1000)
             start_ms = end_ms - DAWARICH_MAX_RANGE_SECONDS * 1000
-            self._state["backfill_start"] = start_ms
-            self._state["backfill_end"] = end_ms
-            self._state["backfill_cursor"] = start_ms
-            self._state["backfill_done"] = False
+            state["backfill_start"] = start_ms
+            state["backfill_end"] = end_ms
+            state["backfill_cursor"] = start_ms
+            state["backfill_done"] = False
             await self._save()
-        cursor = int(
-            self._state.get("backfill_cursor") or self._state["backfill_start"]
-        )
+        cursor = int(state.get("backfill_cursor") or state["backfill_start"])
         end_ms = int(end_ms)
         chunk = DAWARICH_BACKFILL_CHUNK_SECONDS * 1000
+        name = self.tracker_name(tracker_id)
         while cursor < end_ms:
             if self._stopped:
                 return False
             chunk_end = min(cursor + chunk, end_ms)
             start = dt_util.utc_from_timestamp(cursor / 1000)
             end = dt_util.utc_from_timestamp(chunk_end / 1000)
-            result = await self._async_sync_range(cfg, start, end, retries=3)
+            result = await self._async_sync_range(
+                tracker_id, cfg, start, end, retries=3
+            )
             if not result["ok"]:
-                self._state["last_error"] = (
-                    result.get("error") or "Dawarich sync failed"
-                )
+                state["last_error"] = result.get("error") or "Dawarich sync failed"
                 await self._save()
                 _LOGGER.warning(
-                    "Dawarich backfill paused at %s: %s",
+                    "Dawarich backfill paused for %s (%s) at %s: %s",
+                    name,
+                    tracker_id,
                     start.isoformat(),
-                    self._state["last_error"],
+                    state["last_error"],
                 )
                 return False
             cursor = chunk_end
-            self._state["backfill_cursor"] = cursor
-            self._state["last_success"] = cursor / 1000
-            self._state["last_error"] = None
+            state["backfill_cursor"] = cursor
+            state["last_success"] = cursor / 1000
+            state["last_error"] = None
             await self._save()
-        self._state["backfill_done"] = True
+        state["backfill_done"] = True
         await self._save()
         return True
 
-    async def _async_sync_range(self, cfg, start, end, retries=1):
-        url, api_key = cfg
+    async def _async_sync_range(
+        self, tracker_id, cfg, start, end, retries=1
+    ):
+        url = cfg["url"]
+        api_key = cfg["api_key"]
         start_ms = max(0, int(start.timestamp() * 1000))
         end_ms = int(end.timestamp() * 1000)
         if end_ms <= start_ms:
@@ -367,39 +489,36 @@ class DawarichSyncManager:
         fetched = 0
         pushed = 0
         error = None
-        for tracker in self.trackers:
-            tid = str(tracker["tracker_id"])
-            tracker_error = None
-            for attempt in range(retries):
-                if self._stopped:
-                    tracker_error = "Dawarich sync stopped"
-                    break
-                try:
-                    async with self.coordinator._command_lock:
-                        points = await self.client.async_get_coordinates(
-                            tid, start_ms, end_ms, sign=tracker.get("sign")
-                        )
-                    locations = build_locations(points, tid)
-                    chunk_pushed = await async_push_locations(
-                        self.session, url, api_key, locations
+        tracker = self._tracker(tracker_id)
+        for attempt in range(retries):
+            if self._stopped:
+                error = "Dawarich sync stopped"
+                break
+            try:
+                async with self.coordinator._command_lock:
+                    points = await self.client.async_get_coordinates(
+                        tracker_id, start_ms, end_ms, sign=tracker.get("sign")
                     )
-                    fetched += len(points or [])
-                    pushed += chunk_pushed
-                    tracker_error = None
-                    break
-                except DawarichAuthError:
-                    raise
-                except Exception as err:  # noqa: BLE001 - classify and retry
-                    tracker_error = _safe_error(err)
-                    _LOGGER.debug(
-                        "Dawarich sync attempt %d/%d failed for %s: %s",
-                        attempt + 1,
-                        retries,
-                        tid,
-                        type(err).__name__,
-                    )
-            if tracker_error:
-                error = tracker_error
+                locations = build_locations(points, tracker_id)
+                chunk_pushed = await async_push_locations(
+                    self.session, url, api_key, locations
+                )
+                fetched += len(points or [])
+                pushed += chunk_pushed
+                error = None
+                break
+            except DawarichAuthError:
+                raise
+            except Exception as err:  # noqa: BLE001 - classify and retry
+                error = _safe_error(err)
+                _LOGGER.debug(
+                    "Dawarich sync attempt %d/%d failed for %s (%s): %s",
+                    attempt + 1,
+                    retries,
+                    self.tracker_name(tracker_id),
+                    tracker_id,
+                    type(err).__name__,
+                )
         return {
             "ok": error is None,
             "fetched": fetched,
@@ -408,37 +527,83 @@ class DawarichSyncManager:
         }
 
     async def async_manual_sync(self, start, end):
-        """Sync an explicit (validated) UTC range; raise on failure."""
-        cfg = self.config
-        if cfg is None:
+        """Sync an explicit UTC range for every configured tracker."""
+        configs = self.device_configs
+        if not self.has_config:
             raise HomeAssistantError("Dawarich sync is not configured")
         start = dt_util.as_utc(start)
         end = dt_util.as_utc(end)
+        results = []
         total_fetched = 0
         total_pushed = 0
         chunk = timedelta(seconds=DAWARICH_BACKFILL_CHUNK_SECONDS)
-        cursor = start
         async with self._lock:
-            while cursor < end:
-                if self._stopped:
-                    raise HomeAssistantError("Pawfit integration is unloading")
-                chunk_end = min(cursor + chunk, end)
-                try:
-                    result = await self._async_sync_range(
-                        cfg, cursor, chunk_end, retries=3
+            for tracker in self.trackers:
+                tracker_id = str(tracker["tracker_id"])
+                name = self.tracker_name(tracker_id)
+                cfg = configs.get(tracker_id)
+                if cfg is None:
+                    results.append(
+                        {
+                            "tracker_id": tracker_id,
+                            "name": name,
+                            "skipped": True,
+                            "ok": True,
+                            "fetched": 0,
+                            "pushed": 0,
+                            "error": None,
+                        }
                     )
-                except DawarichAuthError:
-                    self._auth_paused = True
-                    raise HomeAssistantError("Dawarich rejected the API key") from None
-                if not result["ok"]:
-                    raise HomeAssistantError(
-                        result.get("error") or "Dawarich sync failed"
+                    continue
+                cursor = start
+                fetched = 0
+                pushed = 0
+                error = None
+                while cursor < end:
+                    if self._stopped:
+                        raise HomeAssistantError("Pawfit integration is unloading")
+                    chunk_end = min(cursor + chunk, end)
+                    try:
+                        result = await self._async_sync_range(
+                            tracker_id, cfg, cursor, chunk_end, retries=3
+                        )
+                    except DawarichAuthError:
+                        self._auth_paused.add(tracker_id)
+                        error = "Dawarich rejected the API key"
+                        _LOGGER.warning(
+                            "Dawarich manual sync rejected the API key for %s (%s)",
+                            name,
+                            tracker_id,
+                        )
+                        break
+                    if not result["ok"]:
+                        error = result.get("error") or "Dawarich sync failed"
+                        break
+                    fetched += result["fetched"]
+                    pushed += result["pushed"]
+                    cursor = chunk_end
+                total_fetched += fetched
+                total_pushed += pushed
+                results.append(
+                    {
+                        "tracker_id": tracker_id,
+                        "name": name,
+                        "skipped": False,
+                        "ok": error is None,
+                        "fetched": fetched,
+                        "pushed": pushed,
+                        "error": error,
+                    }
+                )
+                if error:
+                    _LOGGER.warning(
+                        "Dawarich manual sync failed for %s (%s): %s",
+                        name,
+                        tracker_id,
+                        error,
                     )
-                total_fetched += result["fetched"]
-                total_pushed += result["pushed"]
-                cursor = chunk_end
         return {
-            "trackers": len(self.trackers),
+            "trackers": results,
             "fetched": total_fetched,
             "pushed": total_pushed,
         }
