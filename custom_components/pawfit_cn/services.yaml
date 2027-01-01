@@ -1,0 +1,10 @@
+sync_dawarich:
+  name: Sync track to Dawarich
+  description: Fetch Pawfit track points and push them to Dawarich. Covers at most the last 7 days.
+  fields:
+    start:
+      name: Start
+      description: Start of the time range (defaults to 7 days before the end).
+    end:
+      name: End
+      description: End of the time range (defaults to now).

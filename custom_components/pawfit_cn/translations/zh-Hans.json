@@ -110,7 +110,9 @@
         "title": "Dawarich 同步",
         "description": "选择要配置 Dawarich 账号的设备。每个设备只能设置一个 Dawarich 账号；未配置的设备同步时会跳过。",
         "data": {
-          "tracker_id": "设备"
+          "tracker_id": "设备",
+          "device_configured": "已配置",
+          "device_unconfigured": "未配置"
         }
       },
       "tracker": {
@@ -125,10 +127,6 @@
           "dawarich_api_key": "已保存的 Key 不会回显，留空即保持不变。"
         }
       }
-    },
-    "device": {
-      "configured": "已配置",
-      "unconfigured": "未配置"
     },
     "error": {
       "invalid_auth": "Dawarich 拒绝了该 API Key。",

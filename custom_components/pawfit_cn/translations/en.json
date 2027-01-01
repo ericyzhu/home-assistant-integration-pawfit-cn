@@ -110,7 +110,9 @@
         "title": "Dawarich sync",
         "description": "Choose a device to configure its Dawarich account. Each device has one Dawarich account; unconfigured devices are skipped.",
         "data": {
-          "tracker_id": "Device"
+          "tracker_id": "Device",
+          "device_configured": "Configured",
+          "device_unconfigured": "Not configured"
         }
       },
       "tracker": {
@@ -125,10 +127,6 @@
           "dawarich_api_key": "Stored keys are never shown. Leave empty to keep the saved key."
         }
       }
-    },
-    "device": {
-      "configured": "Configured",
-      "unconfigured": "Not configured"
     },
     "error": {
       "invalid_auth": "Dawarich rejected this API key.",

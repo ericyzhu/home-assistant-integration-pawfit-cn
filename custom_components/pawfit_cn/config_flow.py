@@ -177,11 +177,15 @@ class PawfitOptionsFlow(config_entries.OptionsFlow):
             {DOMAIN},
         )
         configured = (
-            translations.get(f"component.{DOMAIN}.options.device.configured")
+            translations.get(
+                f"component.{DOMAIN}.options.step.init.data.device_configured"
+            )
             or "Configured"
         )
         unconfigured = (
-            translations.get(f"component.{DOMAIN}.options.device.unconfigured")
+            translations.get(
+                f"component.{DOMAIN}.options.step.init.data.device_unconfigured"
+            )
             or "Not configured"
         )
         tid = str(tracker["tracker_id"])
